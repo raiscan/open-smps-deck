@@ -210,8 +210,9 @@ for stem in stems:
         variant = results["items"][0]["variantId"]
         measured = rpc.call("catalog_search", catalogue=inputs["catalogue"], role="lead", minCentroidHz=1)
         assert measured["total"] and measured["items"][0]["heldNote"]["centroidHz"] > 0
-        rpc.call("catalog_audition", catalogue=inputs["catalogue"], variant=variant, target="s3k",
-                 workDir=root, output=root / "audition.wav")
+        audition = rpc.call("catalog_audition", catalogue=inputs["catalogue"], variant=variant, target="s3k",
+                            workDir=root, output=root / "audition.wav")
+        assert "loudness" in audition, audition
         download = root / "download"
         download.mkdir()
         shutil.copyfile(inputs["midi"], download / "suno.mid")
@@ -232,8 +233,11 @@ for stem in stems:
         voice_work = recipe["workDir"]
         voicing = rpc.call("artifact_read", workDir=voice_work, artifact="voicing")["value"]
         assert voicing["lanePolicies"] == {"preset": "s3k-layering"}
-        solo = rpc.call("reconstruct_part_render", workDir=voice_work, part=0, output="part.wav")
+        solo = rpc.call("reconstruct_part_render", workDir=voice_work, part=0, output="part.wav", loudness="off")
         assert solo["lanes"] and Path(solo["output"]).read_bytes() == (Path(voice_work) / "render.wav").read_bytes()
+        mastered_part = rpc.call("reconstruct_part_render", workDir=voice_work, part=0, output="mastered-part.wav")
+        assert "loudness" in mastered_part, mastered_part
+        assert Path(mastered_part["output"]).read_bytes() != Path(solo["output"]).read_bytes()
         voice_list = rpc.call("reconstruct_voices", workDir=voice_work)
         original_voice = next(voice for voice in voice_list["voices"] if voice["kind"] == "tonal")
         voice_id = original_voice["id"]
@@ -279,14 +283,14 @@ for stem in stems:
         assert report["sectionGains"] and all(row["part"] == 0 for row in report["sectionGains"])
         allocated = rpc.call("artifact_read", workDir=arranged, artifact="allocation")["value"]["notes"]
         assert {row["lane"] for row in allocated if "lane" in row} == {"FM3"}
-        solo = rpc.call("reconstruct_part_render", workDir=arranged, part=0, output="part.wav")
+        solo = rpc.call("reconstruct_part_render", workDir=arranged, part=0, output="part.wav", loudness="off")
         assert set(solo["lanes"]) == {"FM3", *report["effectCopyLanes"]} and solo["stem"] == inputs["wav"], solo
         assert Path(solo["output"]).read_bytes() == (arranged / "render.wav").read_bytes()
         files = rpc.call("reconstruct_run", workDir=work, inputs=inputs,
                          options={"seconds": 2, "lanePolicyPreset": "off"}, progress=True)["files"]
         assert Path(files["manifest.json"]) == work / "manifest.json"
         manifest = rpc.call("artifact_read", workDir=work, artifact="manifest")["value"]
-        exported = rpc.call("project_export", workDir=work, output="output.wav", format="wav", progress=True)
+        exported = rpc.call("project_export", workDir=work, output="output.wav", format="wav", loudness="off", progress=True)
         assert Path(exported["output"]).read_bytes() == Path(files["render.wav"]).read_bytes()
         portable = rpc.call("project_export", workDir=work, output="portable.smps.zip",
                             format="portable", noSource=True, packageId="smoke")
@@ -355,6 +359,10 @@ for stem in stems:
         assert Path(build["workDir"]).is_relative_to(Path(work) / "edits" / "builds")
         assert rpc.call("reconstruct_stage", workDir=work, stage="assemble", branch="smoke") == build
         assert rpc.call("reconstruct_trace", workDir=work, branch="smoke")["notes"]
+        branch_audio = rpc.call("reconstruct_branch", workDir=work, action="render", name="smoke",
+                                output="branch.wav")
+        assert "loudness" in branch_audio, branch_audio
+        assert (work / "branch.wav").read_bytes() != (Path(build["workDir"]) / "render.wav").read_bytes()
         assert rpc.call("reconstruct_branch", workDir=work, action="diff", name="smoke")["changes"] == []
         rpc.call("reconstruct_branch", workDir=work, action="delete", name="smoke")
         clusters = rpc.call("reconstruct_trace", workDir=work, start=0, end=2, part=0, byOnset=True)["clusters"]
@@ -458,38 +466,49 @@ for stem in stems:
         assert voicing["sustainWarning"] not in report["voicingWarnings"]
         assert full.read_bytes() == before_warning
         plain = work / "unmasked.wav"
-        rpc.call("render_clip", project=project, output=plain, start=0.25, end=0.75)
+        rpc.call("render_clip", project=project, output=plain, start=0.25, end=0.75, loudness="off")
         with wave.open(str(full), "rb") as reference, wave.open(str(plain), "rb") as wav:
             reference.setpos(12000)
             assert wav.readframes(24000) == reference.readframes(24000)
         current = read["value"]["sourceInstruments"]["part-0"]["fm"]["variantId"]
         audition = rpc.call("reconstruct_audition", workDir=work, lane="FM1", start=0.25, end=0.75,
-                            variants=[current], output=work / "phrase.wav", rmsJson="phrase.rms.json")
+                            variants=[current], output=work / "phrase.wav", rmsJson="phrase.rms.json", loudness="off")
         assert audition["startTick"] == 15 and audition["endTick"] == 45
         assert len(audition["candidates"][0]["rms"]) == 7
         assert audition["candidates"][0]["variantId"] == current
         assert json.loads(Path(audition.pop("rmsJson")).read_text()) == audition
         assert (work / "phrase.wav").read_bytes() == plain.read_bytes()
         assert audition["sourceStart"] == audition["projectStart"] == 0.25
+        matched = rpc.call("reconstruct_audition", workDir=work, lane="FM1", start=0.25, end=0.75,
+                           variants=[current], output="matched.wav", reference=inputs["wav"])
+        assert matched["candidates"][0].get("loudness") is None, matched
+        assert matched["candidates"][0]["rms"] == audition["candidates"][0]["rms"]
         gate = trace[0]["voiced"][0]["gate"]
         by_note = rpc.call("reconstruct_audition", workDir=work, note=target, variants=[current],
                            output=work / "note.wav")
         assert by_note["noteId"] == target and by_note["startTick"] == gate["startTick"]
         assert by_note["endTick"] == gate["endTick"]
         clip = work / "clip.wav"
-        rpc.call("render_clip", project=project, output=clip, start=0.25, end=0.75, solo=["FM1"])
+        rpc.call("render_clip", project=project, output=clip, start=0.25, end=0.75, solo=["FM1"], loudness="off")
         with wave.open(str(clip), "rb") as wav:
             assert (wav.getframerate(), wav.getnchannels(), wav.getnframes()) == (48000, 2, 24000)
             assert any(wav.readframes(24000))
         mastered = work / "mastered.wav"
         result = rpc.call("render_clip", project=project, output=mastered, start=0.25, end=0.75,
-                          solo=["FM1"], loudness="-14")
+                          solo=["FM1"])
         assert result["loudness"]["outputDbtp"] <= -1, result
         with wave.open(str(mastered), "rb") as wav:
             assert wav.getnframes() == 24000
-        result = rpc.call("project_export", workDir=work, output="mastered.mp3", format="mp3", loudness="-14")
+        result = rpc.call("project_export", workDir=work, output="mastered.mp3", format="mp3")
         assert (work / "mastered.mp3").stat().st_size > 0
         assert result["loudness"]["mix"]["outputDbtp"] <= -1, result
+        assert result["loudness"]["mix"]["gainDb"] > 0, result
+        raw_export = rpc.call("project_export", project=project, output="raw-export.wav", format="wav",
+                              start=0.25, end=0.75, loudness="off")
+        assert "loudness" not in raw_export, raw_export
+        assert (work / "raw-export.wav").read_bytes() == plain.read_bytes()
+        assert (work / "mastered.wav").read_bytes() != clip.read_bytes()
+        assert by_note["candidates"][0]["loudness"]["outputDbtp"] <= -1, by_note
         silent = work / "silent.wav"
         rpc.call("render_clip", project=project, output=silent, start=0.25, end=0.75, solo=["FM1"], mute=["FM1"])
         with wave.open(str(silent), "rb") as wav:

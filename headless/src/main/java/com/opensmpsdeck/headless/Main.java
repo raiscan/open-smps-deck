@@ -424,6 +424,8 @@ public final class Main {
         out.println("              Portable/mod: [--driver s1|s2|s3k|candescence] [--speed-up-tempo S3K_BYTE] [--strict-tempo] [--retail-patch]");
         out.println("       export PROJECT OUTPUT --format rom|bps [ROM patch options]");
         out.println("              [--start SEC] [--end SEC] [--fade SEC] [--loops N] [--stems [--zip]]");
+        out.println("WAV/MP3 export masters to -14 LUFS by default. Use --loudness off for raw chip audio.");
+        out.println("render-project, render and demo default to raw PCM. Use --loudness -14 for a mastered copy.");
         out.println("Binary input: finite standalone S3K data, local FM voices; envelope/DAC dependencies require render-project.");
     }
 }

@@ -63,7 +63,7 @@ final class CatalogueCli {
         out.println("  catalog match INDEX.json REFERENCE.wav [--target s1|s2|s3k] [--kind KIND] [--midi N] [--gate-ticks N]");
         out.println("          [--start SECONDS] [--duration SECONDS] [--role ROLE] [--source SOURCE] [--limit N]");
         out.println("  catalog match-effects PROJECT.json REFERENCE.wav OUTPUT.json --lead ID --double ID");
-        out.println("  catalog audition INDEX.json ID OUTPUT.wav [--target s1|s2|s3k] [--frames N] [--midi N] [--gate-ticks N]");
+        out.println("  catalog audition INDEX.json ID OUTPUT.wav [--target s1|s2|s3k] [--frames N] [--midi N] [--gate-ticks N] [--loudness off|-14] (default -14)");
         out.println("  catalog apply INDEX.json ID PROJECT.json OUTPUT.json");
     }
 
@@ -214,7 +214,7 @@ final class CatalogueCli {
                     integer(options, "--gate-ticks", 60), false, target)
                 : CataloguePlayback.audition(catalogue, variantId, target);
         int frames = integer(options, "--frames", ProjectRenderTiming.presentationCount(project));
-        var mode = ExportLoudness.parse(options.getOrDefault("--loudness", "off"));
+        var mode = options.containsKey("--loudness") ? ExportLoudness.parse(options.get("--loudness")) : ExportLoudness.STREAMING;
         var report = mode.writeWave(Path.of(args[4]), wav -> WaveFile.render(project, wav, frames));
         var summary = new com.google.gson.Gson().toJsonTree(
                 new Output(VERSION, profile(project.target()), variantId, frames)).getAsJsonObject();

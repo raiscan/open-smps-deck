@@ -27,7 +27,7 @@ public final class VocalPhraseRender {
     static void cli(String[] args, PrintStream out) throws IOException {
         require((args.length == 4 || args.length == 6 && args[4].equals("--loudness")) && args[1].equals("--phrase"), "vocal-render",
                 "expected WORK_DIR --phrase ID OUT.wav");
-        var loudness = args.length == 6 ? ExportLoudness.parse(args[5]) : ExportLoudness.OFF;
+        var loudness = args.length == 6 ? ExportLoudness.parse(args[5]) : ExportLoudness.STREAMING;
         out.println(render(Path.of(args[0]), args[2], Path.of(args[3]), loudness));
     }
 

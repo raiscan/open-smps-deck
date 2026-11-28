@@ -60,7 +60,7 @@ class CatalogueMatcherTest {
 
         Path replay = directory.resolve("replay.wav");
         int audition = Main.run(new String[]{"catalog", "audition", catalogue.toString(), correct.id(), replay.toString(),
-                        "--midi", "72", "--gate-ticks", "18", "--frames", "30"},
+                        "--midi", "72", "--gate-ticks", "18", "--frames", "30", "--loudness", "off"},
                 new PrintStream(output), new PrintStream(errors));
         assertEquals(0, audition, errors.toString(StandardCharsets.UTF_8));
         assertArrayEquals(Files.readAllBytes(reference), Files.readAllBytes(replay));

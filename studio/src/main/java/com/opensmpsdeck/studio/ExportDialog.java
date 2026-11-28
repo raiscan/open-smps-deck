@@ -115,6 +115,7 @@ final class ExportDialog {
         var end = field("Song end", "export-end");
         var loudness = new CheckBox("Master to −14 LUFS");
         loudness.setId("export-loudness");
+        loudness.setSelected(true);
         var fade = field("None", "export-fade");
         var loops = field("One pass", "export-loops");
         var stems = new CheckBox("Separate channel stems");

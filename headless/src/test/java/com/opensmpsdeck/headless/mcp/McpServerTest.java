@@ -259,6 +259,23 @@ class McpServerTest {
                 .getAsJsonObject("inputs").get("target").getAsString());
     }
 
+    @Test void mcpAudioExportMastersByDefaultAndOffMatchesRawClip() throws Exception {
+        Path source = directory.resolve("demo.smps.json");
+        Files.writeString(source, ProjectFormat.write(DemoProject.create()));
+        var mastered = call("project_export", Map.of("project", source.toString(), "format", "wav",
+                "output", "default.wav", "end", 1));
+        var report = mastered.getAsJsonObject("loudness").getAsJsonObject("mix");
+        assertTrue(report.get("gainDb").getAsDouble() > 0);
+        assertTrue(report.get("outputDbtp").getAsDouble() <= -1);
+        var raw = call("project_export", Map.of("project", source.toString(), "format", "wav",
+                "output", "raw.wav", "end", 1, "loudness", "off"));
+        assertFalse(raw.has("loudness"));
+        call("render_clip", Map.of("project", source.toString(), "output", "clip.wav",
+                "start", 0, "end", 1, "loudness", "off"));
+        assertEquals(-1, Files.mismatch(directory.resolve("raw.wav"), directory.resolve("clip.wav")));
+        assertNotEquals(-1, Files.mismatch(directory.resolve("default.wav"), directory.resolve("raw.wav")));
+    }
+
     @Test void portableProjectExportUsesTheSavedTargetByDefault() throws Exception {
         Path source = directory.resolve("target.smps.json");
         Files.writeString(source, ProjectFormat.write(DemoProject.create().withTarget(TargetGame.S1)));

@@ -150,12 +150,14 @@ final class ReconstructionCli {
         out.println("       reconstruct voice-switches WORK_DIR [--part ID] [--min-run SECONDS] [--figures] [--labels] [--propose | --apply]");
         out.println("       reconstruct voice-regime WORK_DIR");
         out.println("       reconstruct vocal-review WORK_DIR [--phrase ID] [--propose] [--show-decided] [--json]");
-        out.println("       reconstruct vocal-render WORK_DIR --phrase ID OUT.wav");
-        out.println("       reconstruct part-render WORK_DIR --part ID OUT.wav");
+        out.println("       reconstruct vocal-render WORK_DIR --phrase ID OUT.wav [--loudness off|-14]");
+        out.println("       reconstruct part-render WORK_DIR --part ID OUT.wav [--loudness off|-14]");
         out.println("       reconstruct view WORK_DIR (--start S --end S | --section NAME) [--sections] [--color-by voice] [options] OUT.png");
         out.println("           [--time source|project] [--notes FILE] [--harmonics-at PITCH[@TIME] ...] [--ridges] [--ridge-count N] [--shared-db|--db] [--pitch-preset drums] [--force]");
         out.println("       reconstruct audition WORK_DIR (--lane FM1 --start S --end S [--time source|project] | --note ID) (--variant ID ... | --shortlist)");
-        out.println("           [--gain MULTIPLIER] [--solo|--in-mix] [--reference WAV] [--rms-json FILE] OUT.wav");
+        out.println("           [--gain MULTIPLIER] [--solo|--in-mix] [--reference WAV] [--rms-json FILE] [--loudness off|-14] OUT.wav");
+        out.println("Branch, part, phrase and patch auditions default to -14 LUFS. Use --loudness off for raw audio.");
+        out.println("Patch auditions with --reference keep reference level matching.");
         out.println("       reconstruct run --from STAGE WORK_DIR [--harmony-max-hz RATE] [--keep-voicing] [--overwrite-detached]");
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar reconstruct MIDI WAV INDEX.json OUTPUT_DIR");
         out.println("           [--target s1|s2|s3k|candescence] [--drum-kit stock|custom] [--seconds N] [--name NAME] [--ticks-per-beat N] [--keep-octaves] [--fm-only] [--whole-part-voices] [--audio-refine] [--stem PART=WAV]...");
@@ -219,7 +221,7 @@ final class ReconstructionCli {
                     || (args.length == 8 && !args[6].equals("--loudness")))
                 throw new IllegalArgumentException("part-render expects WORK_DIR --part ID OUT.wav");
             out.println(renderPart(Path.of(args[2]), Integer.parseInt(args[4]), Path.of(args[5]),
-                    args.length == 8 ? ExportLoudness.parse(args[7]) : ExportLoudness.OFF));
+                    args.length == 8 ? ExportLoudness.parse(args[7]) : ExportLoudness.STREAMING));
             return;
         }
         if (args.length >= 2 && args[1].equals("vocal-render")) {
