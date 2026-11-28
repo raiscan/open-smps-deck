@@ -30,6 +30,11 @@ Check live audition latency and full-rebuild parity with
 Use a complete edit journal and the saved reconstruction target. This probe
 renders PCM in memory and opens no audio line.
 
+WAV/MP3 exports, MCP clips and auditions master to −14 LUFS by default. For
+raw chip audio use `--loudness off` or MCP `"loudness": "off"`. Patch
+auditions with a reference retain A/B level matching. `render-project`
+defaults to raw PCM, as do bench, evidence and parity paths.
+
 ## Work on a shared reconstruction branch
 
 Create a branch with `reconstruct branch create "$work" agent-pass --author "AGENT MODEL"`.

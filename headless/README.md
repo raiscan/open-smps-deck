@@ -202,8 +202,8 @@ arrangement's length after detachment. Native exports use the detected end or
 loop, with the project preview length as a fallback. `--loops` requests
 1–99 passes of a detected native loop, subject to the ten-minute bound.
 
-Use `--loudness -14` for listening copies. The default, `--loudness off`,
-preserves the existing export. Mastering measures the selected audio after
+WAV and MP3 exports master to −14 LUFS by default. Use `--loudness off`
+for raw chip audio. Mastering measures the selected audio after
 any fade, removes DC, suppresses near-silence filter tails and applies a
 fixed master gain toward −14 LUFS integrated. Peak limiting holds the output
 under −1 dBTP. Large transients can keep the final loudness
@@ -212,17 +212,20 @@ peak protection. Channel stems are mastered independently. Use raw stems
 when you need to preserve their relative balance.
 
 ```sh
-java -jar "$deck_jar" export WORK_DIR song.mp3 --format mp3 --loudness -14 --json
+java -jar "$deck_jar" export WORK_DIR song.mp3 --format mp3 --json
 java -jar "$deck_jar" render-project PROJECT.smps.json solo.wav --solo DAC --start 35 --end 53 --loudness -14 --json
 ```
 
-`render`, `render-project`, `demo`, `reconstruct part-render`,
-`reconstruct audition` without a reference, `reconstruct vocal-render`,
-`reconstruct render --branch` and `catalog audition`
-accept the same opt-in. MCP equivalents accept `"loudness": "-14"`.
+Reconstruction branch, part, phrase and patch auditions, catalogue auditions,
+and MCP clips also master by default. Use `--loudness off` or pass
+`"loudness": "off"` to the corresponding MCP tool to get raw audio.
+Patch auditions with a reference still use their A/B level matching.
+
+`render`, `render-project` and `demo` default to raw PCM so scripts,
+parity checks and PCM fixtures can rely on the chip output. Pass
+`--loudness -14` when using these commands to make a listening copy.
 Mastered export JSON includes integrated input and output loudness, true
-peak, gain, maximum limiter reduction and any final peak trim. The mastering
-option requires ffmpeg even on commands that can write raw WAVs without it.
+peak, gain, maximum limiter reduction and any final peak trim. Mastering requires ffmpeg even on commands that can write raw WAVs without it.
 Bench, scoring, comparison metrics and the canonical reconstruction
 `render.wav` use raw chip output.
 

@@ -287,6 +287,16 @@ class ExternalTranscribersTest {
         assertEquals(3, rendered.getAsJsonObject("metrics").get("syllables").getAsInt());
         assertTrue(rendered.getAsJsonObject("metrics").get("stemVoicedSeconds").getAsDouble() > .5);
         assertTrue(rendered.getAsJsonObject("metrics").has("pitchAgreement"));
+        var masteredClip = directory.resolve("mastered-phrase.wav");
+        var phraseOutput = new ByteArrayOutputStream();
+        try (var output = new PrintStream(phraseOutput)) {
+            assertEquals(0, Main.run(new String[]{"reconstruct", "vocal-render", work.toString(),
+                    "--phrase", phrase, masteredClip.toString()}, output, System.err));
+        }
+        var mastered = com.google.gson.JsonParser.parseString(phraseOutput.toString()).getAsJsonObject();
+        assertTrue(mastered.has("loudness"));
+        assertEquals(rendered.get("metrics"), mastered.get("metrics"));
+        assertNotEquals(-1, Files.mismatch(clip, masteredClip));
         var idle = directory.resolve("solo-idle.wav");
         run(0, List.of("render-project", work.resolve("arrangement.smps.json").toString(), idle.toString(),
                 "--solo", "FM1", "--start", ".033333333333", "--end", ".1"));

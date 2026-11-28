@@ -1,6 +1,7 @@
 package com.opensmpsdeck.headless.mcp;
 
 import com.google.gson.JsonObject;
+import com.opensmpsdeck.headless.ExportLoudness;
 import com.opensmpsdeck.headless.Main;
 import com.opensmpsdeck.headless.ProjectExport;
 import com.opensmpsdeck.headless.PortablePackages;
@@ -289,7 +290,7 @@ final class McpTools {
                             "One or more catalogue variant IDs"),
                     field("gain", "number", "Multiplier for the existing note levels (0–4)").optional(),
                     field("solo", "boolean", "Mute all other lanes (default false)").optional(),
-                    path("reference", "Aligned reference WAV to append").optional(),
+                    path("reference", "Aligned reference WAV to append using A/B level matching").optional(),
                     field("rmsJson", "string", "Save pre-match RMS bins and variant IDs to a new JSON file").optional()),
             tool("artifact_read", "Read a stage artifact, assembly report or run manifest as JSON.",
                     (args, progress) -> McpReconstruction.artifact(args, false), WORK,
@@ -476,7 +477,8 @@ final class McpTools {
                 flag(args, "strictTempo"), flag(args, "retailPatch"), romPaths);
         var options = new ProjectExport.Options(format, decimal(args, "start"), decimal(args, "end"), decimal(args, "fade"),
                 args.has("loops") ? args.get("loops").getAsBigDecimal().intValueExact() : null,
-                flag(args, "stems"), flag(args, "zip"), settings, null, McpAudio.loudness(args));
+                flag(args, "stems"), flag(args, "zip"), settings, null,
+                McpAudio.loudness(args, format.audio() ? ExportLoudness.STREAMING : ExportLoudness.OFF));
         var warnings = new java.util.TreeSet<String>();
         var source = work ? input.resolve("arrangement.smps.json") : input;
         var project = portable || format == ProjectExport.Format.PACKAGE ? ProjectFiles.loadSource(source)
@@ -501,7 +503,7 @@ final class McpTools {
     }
 
     private static Field loudnessOption() {
-        return choice("loudness", "Audio mastering (default off)", "off", "-14").optional();
+        return choice("loudness", "Master audio to −14 LUFS by default. Choose off for raw PCM", "off", "-14").optional();
     }
 
     private static JsonObject validatePackage(JsonObject args) throws IOException {

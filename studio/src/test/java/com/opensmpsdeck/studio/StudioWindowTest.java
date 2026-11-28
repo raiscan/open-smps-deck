@@ -67,8 +67,7 @@ class StudioWindowTest {
         fx(() -> {
             var pane = dialogPane("export-dialog");
             var loudness = (CheckBox) pane.lookup("#export-loudness");
-            assertFalse(loudness.isSelected());
-            loudness.fire();
+            assertTrue(loudness.isSelected());
             var button = pane.getButtonTypes().stream()
                     .filter(type -> type.getButtonData() == ButtonBar.ButtonData.OK_DONE).findFirst().orElseThrow();
             ((Button) pane.lookupButton(button)).fire();

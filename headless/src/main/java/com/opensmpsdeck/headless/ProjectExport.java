@@ -447,7 +447,7 @@ public final class ProjectExport {
         Integer loops = null;
         boolean stems = false, zip = false;
         boolean json = false;
-        var loudness = ExportLoudness.OFF;
+        ExportLoudness loudness = null;
         var seen = new HashSet<String>();
         var flags = new PortableOptions.Cli();
         for (int i = 3; i < args.length; i++) {
@@ -492,6 +492,7 @@ public final class ProjectExport {
         if (dpcmClosed || !replaceDac.isEmpty())
             throw new IllegalArgumentException("--dpcm-closed and --replace-dac require --format disasm");
         var format = Format.valueOf(formatName.toUpperCase(Locale.ROOT));
+        if (loudness == null) loudness = format.audio() ? ExportLoudness.STREAMING : ExportLoudness.OFF;
         boolean portable = format == Format.PORTABLE || format == Format.MOD;
         if (flags.portable() || !portable && flags.hasPackageOptions())
             throw new IllegalArgumentException("Use --format portable or --format mod for portable package options");

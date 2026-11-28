@@ -32,7 +32,7 @@ final class ReconstructionBranchCommand {
         out.println("       reconstruct branch merge WORK SOURCE... --into TARGET [--dry-run] [--allow-indirect]");
         out.println("           [--parts IDS] [--span START:END] [--groups IDS] [--edits IDS...]");
         out.println("       reconstruct run|assemble|describe|trace WORK --branch NAME [inspection options]");
-        out.println("       reconstruct render WORK --branch NAME OUT.wav");
+        out.println("       reconstruct render WORK --branch NAME OUT.wav [--loudness off|-14]");
         out.println("       reconstruct edit WORK --branch NAME list|remove ID|add JSON|add --file BATCH [--groups-file FILE]");
     }
 
@@ -115,7 +115,7 @@ final class ReconstructionBranchCommand {
             }
             case "render" -> {
                 var mode = option(args, "--loudness", false);
-                var loudness = mode == null ? ExportLoudness.OFF : ExportLoudness.parse(mode);
+                var loudness = mode == null ? ExportLoudness.STREAMING : ExportLoudness.parse(mode);
                 require(args.size() == 1, "render", "expected OUT.wav");
                 var output = Path.of(args.getFirst()).toAbsolutePath().normalize();
                 ReconstructionBranches.requireExport(work, output);

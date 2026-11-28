@@ -4,6 +4,7 @@ import com.opensmpsdeck.project.TargetGame;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.opensmpsdeck.headless.ExportLoudness;
 import com.opensmpsdeck.headless.ReconstructionAudition;
 import com.opensmpsdeck.headless.ReconstructionBranches;
 import com.opensmpsdeck.headless.ReconstructionDescribe;
@@ -320,7 +321,8 @@ final class McpReconstruction {
                 args.has("end") ? args.get("end").getAsDouble() : null,
                 args.has("time") ? string(args, "time") : "source", optional(args, "note"), variants, args.has("gain") ? args.get("gain").getAsDouble() : null,
                 args.has("solo") && args.get("solo").getAsBoolean(),
-                args.has("reference") ? McpPaths.input(string(args, "reference")) : null, output, rmsJson, McpAudio.loudness(args));
+                args.has("reference") ? McpPaths.input(string(args, "reference")) : null, output, rmsJson,
+                McpAudio.loudness(args, args.has("reference") ? ExportLoudness.OFF : ExportLoudness.STREAMING));
         var response = object(result);
         if (rmsJson != null) response.addProperty("rmsJson", rmsJson.toString());
         return response;

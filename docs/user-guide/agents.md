@@ -6,6 +6,12 @@ The skill starts with local stem separation and audio-only reconstruction,
 then covers time-coded review, edits and S3K export. Suno MIDI and stems
 or other aligned MIDI and audio can also seed a build.
 
+WAV and MP3 exports, MCP clips, reconstruction branch, part, phrase and patch
+auditions, and catalogue auditions master to −14 LUFS by default. The output
+reports the applied gain and limiting. Use `--loudness off` in the CLI or
+`"loudness": "off"` in MCP for raw chip audio. Patch auditions with a reference
+retain A/B level matching. Use `render-project` for raw PCM by default.
+Scoring and evidence metrics use raw playback.
 
 ## Collaborate on edit branches
 

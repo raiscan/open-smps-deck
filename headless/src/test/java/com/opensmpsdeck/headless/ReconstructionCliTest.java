@@ -609,7 +609,7 @@ class ReconstructionCliTest {
         var other = current.equals(candidate) ? originalVariant : candidate;
         var auditionOut = work.resolve("audition.wav");
         assertEquals(0, Main.run(new String[]{"reconstruct", "audition", work.toString(), "--lane", "FM1",
-                "--start", "0.1", "--end", "0.5", "--variant", current, "--variant", other, auditionOut.toString()},
+                "--start", "0.1", "--end", "0.5", "--variant", current, "--variant", other, "--loudness", "off", auditionOut.toString()},
                 System.out, err), errors.toString());
         byte[] full = Files.readAllBytes(work.resolve("render.wav"));
         byte[] excerpt = Files.readAllBytes(work.resolve("audition-1.wav"));

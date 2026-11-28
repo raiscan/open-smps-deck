@@ -39,7 +39,7 @@ public final class ReconstructionAudition {
         if (args.length < 2) throw new IllegalArgumentException("Expected audition WORK_DIR [options] OUT.wav");
         String lane = null, note = null, time = "source";
         Double start = null, end = null, gain = null;
-        var loudness = ExportLoudness.OFF;
+        ExportLoudness loudness = null;
         Boolean solo = null;
         boolean shortlist = false;
         Path reference = null, rmsJson = null;
@@ -72,6 +72,7 @@ public final class ReconstructionAudition {
                 default -> throw new IllegalArgumentException("Unknown audition option " + key);
             }
         }
+        if (loudness == null) loudness = reference == null ? ExportLoudness.STREAMING : ExportLoudness.OFF;
         var result = run(Path.of(args[0]), lane, start, end, time, note, variants, gain, Boolean.TRUE.equals(solo), shortlist,
                 reference, Path.of(args[args.length - 1]), rmsJson, loudness);
         out.printf(Locale.ROOT, "%.6f–%.6f s source, %.6f–%.6f s project%n",

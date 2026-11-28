@@ -33,6 +33,28 @@ class ProjectExportTest {
         assertEquals(project.name(), parsed.title());
     }
 
+    @Test void cliAudioExportMastersByDefaultAndOffMatchesRawRender() throws Exception {
+        var source = Path.of("../examples/lantern-walk.smps.json");
+        var master = scratch.resolve("default.wav");
+        var raw = scratch.resolve("off.wav");
+        var direct = scratch.resolve("render.wav");
+        var output = new java.io.ByteArrayOutputStream();
+        try (var out = new java.io.PrintStream(output)) {
+            assertEquals(0, Main.run(new String[]{"export", source.toString(), master.toString(),
+                    "--format", "wav", "--end", "1", "--json"}, out, out), output.toString());
+            var report = com.google.gson.JsonParser.parseString(output.toString()).getAsJsonObject()
+                    .getAsJsonObject("loudness").getAsJsonObject("mix");
+            assertTrue(report.get("gainDb").getAsDouble() > 0);
+            assertTrue(report.get("outputDbtp").getAsDouble() <= -1);
+            assertEquals(0, Main.run(new String[]{"export", source.toString(), raw.toString(),
+                    "--format", "wav", "--end", "1", "--loudness", "off"}, out, out), output.toString());
+            assertEquals(0, Main.run(new String[]{"render-project", source.toString(), direct.toString(),
+                    "--frames", "60"}, out, out), output.toString());
+        }
+        assertEquals(-1, Files.mismatch(direct, raw));
+        assertNotEquals(-1, Files.mismatch(direct, master));
+    }
+
     @Test void masteringRemovesRestingBiasAndLimitsTransientWithoutChangingLength() throws Exception {
         var mastered = scratch.resolve("mastered.wav");
         int presentations = 120;

@@ -24,7 +24,11 @@ final class McpAudio {
     private McpAudio() {}
 
     static ExportLoudness loudness(JsonObject args) {
-        return args.has("loudness") ? ExportLoudness.parse(string(args, "loudness")) : ExportLoudness.OFF;
+        return loudness(args, ExportLoudness.STREAMING);
+    }
+
+    static ExportLoudness loudness(JsonObject args, ExportLoudness defaultMode) {
+        return args.has("loudness") ? ExportLoudness.parse(string(args, "loudness")) : defaultMode;
     }
 
     static void report(JsonObject result, ExportLoudness.Report report) {
