@@ -275,7 +275,7 @@ final class ReconstructionDrums {
                     if (probe.assetId().equals(vote.asset().id()) && probe.rate() == vote.variant().recipe().rate()) {
                         retrieved = new Candidate(probe.assetId(), vote.variant().id(), vote.variant().name(), probe.rate(),
                                 distance(hits, probe, pitch, stem != null), probe.features(),
-                                stem != null ? classPenalty(labels.get(probe.assetId()), pitch)
+                                stem != null ? classPenalty(labels.get(probe.assetId()), pitch, probe.acoustics())
                                         : familyPenalty(families.get(probe.assetId()), pitch), probe.acoustics());
                         break;
                     }
@@ -553,7 +553,7 @@ final class ReconstructionDrums {
         for (var probe : probes) {
             String asset = probe.assetId();
             double penalty = stem || probe.asset() == null
-                    ? classPenalty(labels.get(asset), pitch) : familyPenalty(families.get(asset), pitch);
+                    ? classPenalty(labels.get(asset), pitch, probe.acoustics()) : familyPenalty(families.get(asset), pitch);
             var candidate = new Candidate(asset, probe.variantId(), probe.name(), probe.rate(),
                     distance(clips, probe, pitch, stem), probe.features(), penalty, probe.acoustics());
             bestByAsset.merge(asset, candidate, (a, b) -> a.distance() <= b.distance() ? a : b);
@@ -643,10 +643,13 @@ final class ReconstructionDrums {
         };
     }
 
-    private static double classPenalty(DrumClass actual, int pitch) {
+    private static double classPenalty(DrumClass actual, int pitch, DacAcoustics.Profile acoustics) {
         DrumClass expected = drumClass(pitch);
         if (expected == actual) return 0;
-        if (actual == null) return expected == DrumClass.KICK || expected == DrumClass.SNARE ? .16 : .035;
+        if (actual == null) {
+            boolean membrane = acoustics != null && acoustics.sampleClass() == DacAcoustics.SampleClass.MEMBRANE_BODY;
+            return !membrane && (expected == DrumClass.KICK || expected == DrumClass.SNARE) ? .16 : .035;
+        }
         if (expected == DrumClass.CLAP && actual == DrumClass.SNARE
                 || expected == DrumClass.STICK && actual == DrumClass.SNARE
                 || expected == DrumClass.HAT && actual == DrumClass.CYMBAL
