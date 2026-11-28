@@ -2009,8 +2009,8 @@ classic stock DAC kit can also prevent a change. The quantized chip render
 must improve the target error or bring a pre-existing over-peak result
 under the ceiling. It must also stay close to a scaled copy of the original
 waveform after removing the YM2612 output's DC bias from that comparison.
-The check also looks at 100 ms windows where timbre changes can hide in a
-whole-song average. If the limits rule out a common gain, assembly
+The check limits gain drift in individual 100 ms windows to 1.5 dB and
+measures the remaining waveform error after level matching. If the limits rule out a common gain, assembly
 retains the fitted levels.
 
 The `loudness` block in `report.json` gives the target, applied gain, before

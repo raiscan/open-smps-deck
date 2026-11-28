@@ -31,6 +31,7 @@ final class ReconstructionLoudness {
     private static final double DAC_GAIN_LIMIT = 4;
     private static final double MAX_GAIN_DB = 20 * Math.log10(DAC_GAIN_LIMIT);
     private static final double MIN_IMPROVEMENT_DB = .25;
+    private static final double MAX_WINDOW_GAIN_DRIFT = Math.pow(10, 1.5 / 20);
     private static final Pattern DAC_GAIN = Pattern.compile("-gain-(0x[01]\\.[0-9a-f]+p-?[0-9]+)$");
 
     record Measurement(Double lufs, Double truePeakDbtp, Double samplePeakDbfs) {
@@ -206,15 +207,15 @@ final class ReconstructionLoudness {
 
     // A per-window check against the requested gain rejects changes such as FM
     // saturation and PSG envelope truncation even when the peak looks safe.
-    // Exclude DC from the shape check, but measure peak on the actual PCM.
+    // Compare the level-matched waveform, but also bound the fitted gain in
+    // each window. Exclude DC here and measure peak on the actual PCM.
     private static boolean compare(TargetPlayback before, TargetPlayback after, int frames, double db, Meter meter)
             throws IOException {
         double gain = Math.pow(10, db / 20);
         var first = new short[2 * STEREO_FRAMES_PER_PRESENTATION];
         var second = new short[first.length];
         double totalEnergy = 0, totalError = 0;
-        var expected = new CenteredEnergy();
-        var residual = new CenteredEnergy();
+        var shape = new ShapeWindow();
         int window = 0;
         try (var a = before.open(NONE, ChipWriteObserver.NONE); var b = after.open(NONE, ChipWriteObserver.NONE)) {
             for (int frame = 0; frame < frames; frame++) {
@@ -224,16 +225,17 @@ final class ReconstructionLoudness {
                 meter.add(second);
                 for (int i = 0; i < first.length; i += 2) {
                     double left = first[i] * gain, right = first[i + 1] * gain;
-                    expected.add(left, right);
-                    residual.add(second[i] - left, second[i + 1] - right);
+                    shape.add(left, right, second[i], second[i + 1]);
                 }
                 if (++window == 6 || frame == frames - 1) {
-                    double energy = expected.finishWindow();
-                    double error = residual.finishWindow();
+                    var fit = shape.finish();
+                    int samples = window * first.length;
+                    if (fit.expected() > samples * 1024.0 && (fit.gain() < 1 / MAX_WINDOW_GAIN_DRIFT
+                            || fit.gain() > MAX_WINDOW_GAIN_DRIFT)) return false;
                     // Ignore residuals below an RMS of eight signed PCM counts.
-                    if (error > .0144 * energy + window * first.length * 64.0) return false;
-                    totalEnergy += energy;
-                    totalError += error;
+                    if (fit.error() > .0144 * fit.observed() + samples * 64.0) return false;
+                    totalEnergy += fit.observed();
+                    totalError += fit.error();
                     window = 0;
                 }
             }
@@ -241,23 +243,39 @@ final class ReconstructionLoudness {
         return totalError <= .0036 * totalEnergy + frames * first.length * 64.0;
     }
 
-    /** The YM2612's resting pin level does not follow the arrangement gain. */
-    private static final class CenteredEnergy {
-        private double squares, left, right;
+    private record WindowFit(double expected, double observed, double gain, double error) {}
+
+    /** Fit one scalar to the stereo window after removing each side's resting pin level. */
+    private static final class ShapeWindow {
+        private double expectedSquares, observedSquares, dot;
+        private double expectedLeft, expectedRight, observedLeft, observedRight;
         private int frames;
 
-        void add(double l, double r) {
-            squares += l * l + r * r;
-            left += l;
-            right += r;
+        void add(double left, double right, double actualLeft, double actualRight) {
+            expectedSquares += left * left + right * right;
+            observedSquares += actualLeft * actualLeft + actualRight * actualRight;
+            dot += left * actualLeft + right * actualRight;
+            expectedLeft += left;
+            expectedRight += right;
+            observedLeft += actualLeft;
+            observedRight += actualRight;
             frames++;
         }
 
-        double finishWindow() {
-            double energy = Math.max(0, squares - (left * left + right * right) / frames);
-            squares = left = right = 0;
+        WindowFit finish() {
+            double expected = centered(expectedSquares, expectedLeft, expectedRight);
+            double observed = centered(observedSquares, observedLeft, observedRight);
+            double covariance = dot - (expectedLeft * observedLeft + expectedRight * observedRight) / frames;
+            double gain = expected == 0 ? 0 : Math.max(0, covariance / expected);
+            var fit = new WindowFit(expected, observed, gain, Math.max(0, observed - gain * gain * expected));
+            expectedSquares = observedSquares = dot = 0;
+            expectedLeft = expectedRight = observedLeft = observedRight = 0;
             frames = 0;
-            return energy;
+            return fit;
+        }
+
+        private double centered(double squares, double left, double right) {
+            return Math.max(0, squares - (left * left + right * right) / frames);
         }
     }
 
