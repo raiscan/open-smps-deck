@@ -54,6 +54,7 @@ public final class ReconstructionLivePreview {
     private final Map<String, S3kReconstruction.VoicedGate> gates = new HashMap<>();
     private final TargetPlayback original;
     private final boolean exactBaseline;
+    private final double masterGain;
 
     public static ReconstructionLivePreview open(Path work, ReconstructionReview.Revision revision) throws IOException {
         return new ReconstructionLivePreview(work, revision);
@@ -85,6 +86,7 @@ public final class ReconstructionLivePreview {
             throw new RebuildNeeded("The built score uses a different edit journal");
         var report = ReconstructionArtifacts.readTree(work.resolve("report.json")).getAsJsonObject();
         var json = new Gson();
+        masterGain = ReconstructionLoudness.savedGain(report);
         if (!json.toJsonTree(ReconstructionCli.assemblyInputs(score, allocation, voicing)).equals(report.get("assemblyInputs")))
             throw new RebuildNeeded("Assembly inputs changed");
         if (flag(report, "echoBankLimit") || flag(report, "bendSizeLimit")
@@ -113,10 +115,18 @@ public final class ReconstructionLivePreview {
         var baseline = assemble(score, allocation);
         baseline.voicedGates().forEach(gate -> gates.putIfAbsent(gate.id(), gate));
         original = TargetPlayback.prepare(project.project());
-        var rebuilt = TargetPlayback.prepare(baseline.project());
-        exactBaseline = sameAudio(original, rebuilt);
+        var adjusted = ReconstructionLoudness.adjust(baseline.project(), masterGain);
+        exactBaseline = adjusted != null && sameAudio(original, TargetPlayback.prepare(adjusted));
         requireInputs();
         ReconstructionReview.requireRevision(work, revision);
+    }
+
+    // Window-local edits hold the published gain steady. Canonical assembly
+    // measures the complete edited arrangement again before export.
+    private TargetPlayback previewPlayback(StudioProject project) throws RebuildNeeded {
+        var adjusted = ReconstructionLoudness.adjust(project, masterGain);
+        if (adjusted == null) throw new RebuildNeeded("The edit needs a new arrangement loudness fit");
+        return TargetPlayback.prepare(adjusted);
     }
 
     private static boolean flag(com.google.gson.JsonObject report, String key) {
@@ -263,7 +273,7 @@ public final class ReconstructionLivePreview {
                     if (ids.contains(outcome.id()) && outcome.status() != ReconstructionEdits.Status.applied
                             && outcome.status() != ReconstructionEdits.Status.satisfied)
                         throw new RebuildNeeded(outcome.detail());
-                return new Prepared(this, journal, TargetPlayback.prepare(result.project()), Map.of(), allocation, false);
+                return new Prepared(this, journal, previewPlayback(result.project()), Map.of(), allocation, false);
             } catch (IllegalArgumentException failure) {
                 throw new RebuildNeeded(failure.getMessage());
             }
@@ -277,7 +287,7 @@ public final class ReconstructionLivePreview {
                     var canonical = ReconstructionCli.prepareAssembly(work, score, structure, local, retained,
                             catalogue, journal.accepted(), new ArrayList<>(), false, null, null);
                     var project = canonical.arrangement().arrange(Map.of(), true, true, -1, 0).project();
-                    return new Prepared(this, journal, TargetPlayback.prepare(project), Map.of(), local, false);
+                    return new Prepared(this, journal, previewPlayback(project), Map.of(), local, false);
                 } catch (IllegalArgumentException failure) {
                     throw new RebuildNeeded(failure.getMessage());
                 }
@@ -370,7 +380,7 @@ public final class ReconstructionLivePreview {
                         && result.bends().stream().noneMatch(bend -> bend.id().equals(id)))
                     throw new RebuildNeeded("Assembly could not encode the edited bend");
             }
-            return new Prepared(this, journal, TargetPlayback.prepare(result.project()), changed, edited, true);
+            return new Prepared(this, journal, previewPlayback(result.project()), changed, edited, true);
         } catch (IllegalArgumentException failure) {
             throw new RebuildNeeded(failure.getMessage());
         }
@@ -468,7 +478,7 @@ public final class ReconstructionLivePreview {
             edited.notes().forEach(row -> played.put(row.note().id(), row.note()));
             for (var row : result.voicedGates())
                 if (changed.contains(row.id())) previewGates.put(row.id(), new ChangedNote(played.get(row.id()), gate(row), row.lane()));
-            return new Prepared(this, journal, TargetPlayback.prepare(result.project()), previewGates, edited, true, true);
+            return new Prepared(this, journal, previewPlayback(result.project()), previewGates, edited, true, true);
         } catch (IllegalArgumentException failure) {
             throw new RebuildNeeded(failure.getMessage());
         }

@@ -63,6 +63,12 @@ final class S3kReconstruction {
                List<Reduction> reductions, List<ReconstructionBendEncoding.Applied> bends, List<VoicedGate> voicedGates) {
             this(project, fmNotes, psgNotes, dacHits, echoNotes, reductions, bends, voicedGates, 0, null, List.of(), List.of(), List.of(), List.of(), null);
         }
+
+        Result withProject(StudioProject updated) {
+            return new Result(updated, fmNotes, psgNotes, dacHits, echoNotes, reductions, bends, voicedGates,
+                    assignmentClipCost, arpeggioExtraNoteBytes, policyCoverage, layers, lanePolicyCopies,
+                    policyDecisions, psgEnvelopes);
+        }
     }
     record CopyWindow(String lane, int startTick, int endTick) {}
 

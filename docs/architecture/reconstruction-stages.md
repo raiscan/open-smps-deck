@@ -1989,6 +1989,38 @@ part and span. `reconstruct proposals list WORK_DIR --group held-notes`
 shows review suggestions under `heldNoteReviews`. These suggestions use
 the assembled output and do not make automatic edits.
 
+#### Arrangement loudness
+
+Staged assembly fits a common gain after the lane, part and drum levels,
+scoped gain edits, voices and effect copies are resolved. The target is
+−23 LUFS integrated, with a −1 dBTP ceiling on a four-times oversampled
+48 kHz chip render. Four 30-second native S3K diagnostic renders measured
+−28.2, −25.8, −22.9 and −26.3 LUFS. The target uses the upper end of
+that range to avoid attenuating reconstructions already around the native
+median. The fit can attenuate a loud arrangement as well as raise a quiet
+one. It measures loudness using the BS.1770 K-weighted gate.
+
+FM uses 0.75 dB track-volume steps, PSG uses 2 dB steps, and DAC uses
+linear gain about the unsigned eight-bit midpoint. Stock FM patch bytes
+and PSG envelopes are preserved. A setting that would wrap an FM carrier
+total level, run a track out of volume steps, clip any DAC payload, or
+exceed the cumulative 4× DAC cap is rejected for the whole mix. A fixed
+classic stock DAC kit can also prevent a change. The quantized chip render
+must improve the target error or bring a pre-existing over-peak result
+under the ceiling. It must also stay close to a scaled copy of the original
+waveform after removing the YM2612 output's DC bias from that comparison.
+The check also looks at 100 ms windows where timbre changes can hide in a
+whole-song average. If the limits rule out a common gain, assembly
+retains the fitted levels.
+
+The `loudness` block in `report.json` gives the target, applied gain, before
+and after LUFS, true and sample peaks, shortfall and status. The gain is
+baked into the editable arrangement, package and WAV. Reassembly starts
+from the upstream artifacts each time. Existing native projects and the
+legacy positional reconstruction path retain their playback behavior.
+For an off/on benchmark, pass `-Dopensmpsdeck.reconstruction.loudness=false`
+before `-jar` on the off run.
+
 ### Inspect external evidence
 
 `reconstruct view --notes FILE` overlays source-time MIDI or JSON note triples

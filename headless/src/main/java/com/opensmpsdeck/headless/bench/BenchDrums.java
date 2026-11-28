@@ -21,8 +21,9 @@ final class BenchDrums {
         Drum(int gm) { this.gm = gm; }
     }
 
+    private static final String HEX_GAIN = "(0x[01]\\.[0-9a-f]+p-?[0-9]+)";
     private static final Pattern GAINED_SAMPLE = Pattern.compile(
-            "(dac-sample-[0-9a-f]{64})-([0-9]{1,3})-gain-(0x[01]\\.[0-9a-f]+p-?[0-9]+)");
+            "(dac-sample-[0-9a-f]{64})-([0-9]{1,3})(?:-gain-" + HEX_GAIN + ")?(?:-master-" + HEX_GAIN + ")?");
     private final Map<String, InstrumentCatalogue.Asset> dacAssets = new HashMap<>();
     private final Map<String, Drum> byHash = new HashMap<>();
     private final Map<String, Drum> cymbals = new HashMap<>();
@@ -73,10 +74,13 @@ final class BenchDrums {
             if (!binding.matches() || Integer.parseInt(binding.group(2)) != sample.rate()) continue;
             var asset = dacAssets.get(binding.group(1));
             if (asset == null) continue;
-            double gain = Double.parseDouble(binding.group(3));
-            if (!(gain > 0 && gain <= 4)) continue;
+            if (binding.group(3) == null && binding.group(4) == null) continue;
+            double gain = binding.group(3) == null ? 1 : Double.parseDouble(binding.group(3));
+            double master = binding.group(4) == null ? 1 : Double.parseDouble(binding.group(4));
+            if (!(gain > 0 && master > 0 && gain * master <= 4)) continue;
             byte[] emitted = sample.pcm();
-            if (!Arrays.equals(emitted, DacSample.applyGain(asset.bytes(), gain))) continue;
+            byte[] expected = DacSample.applyGain(DacSample.applyGain(asset.bytes(), gain), master);
+            if (!Arrays.equals(emitted, expected)) continue;
             String hash = BenchFiles.hash(emitted);
             String original = asset.id().substring("dac-sample-".length());
             String previous = aliases.putIfAbsent(hash, original);

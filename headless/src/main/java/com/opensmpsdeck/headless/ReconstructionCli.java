@@ -632,7 +632,11 @@ final class ReconstructionCli {
         if (bankFitCount(assembly.bankFitCandidates(), bankPass) != omitted)
             throw new IllegalArgumentException("The bank fit differs from the current assembly inputs. Rebuild the arrangement first.");
         var full = assembly.arrangement().arrange(Map.of(), copies, bends, -1, bankPass).project();
-        var rebuilt = compileTarget(full);
+        double masterGain = ReconstructionLoudness.savedGain(report);
+        var adjustedFull = ReconstructionLoudness.adjust(full, masterGain);
+        if (adjustedFull == null)
+            throw new IllegalArgumentException("The saved gain no longer fits the current assembly. Rebuild the arrangement first.");
+        var rebuilt = compileTarget(adjustedFull);
         var saved = compileTarget(attached.project());
         if (!java.util.Arrays.equals(rebuilt.song(), saved.song())
                 || !rebuilt.envelopes().equals(saved.envelopes()) || !rebuilt.samples().equals(saved.samples())) {
@@ -641,7 +645,10 @@ final class ReconstructionCli {
         var solo = assembly.partArrangement().arrange(Map.of(), copies, bends, -1, bankPass,
                 new S3kReconstruction.Performance(part, Map.of())).project();
         int frames = ReconstructionTimeMap.of(score).frames();
-        TargetPlayback.prepare(solo).writeWave(output, frames);
+        var adjustedSolo = ReconstructionLoudness.adjust(solo, masterGain);
+        if (adjustedSolo == null)
+            throw new IllegalArgumentException("The isolated part cannot reproduce the saved reconstruction gain.");
+        TargetPlayback.prepare(adjustedSolo).writeWave(output, frames);
         var response = new com.google.gson.JsonObject();
         response.addProperty("part", part);
         response.addProperty("output", output.toAbsolutePath().toString());
@@ -771,11 +778,12 @@ final class ReconstructionCli {
     }
 
     private record AssemblyBank(S3kReconstruction.Result result, TargetPlayback playback,
+                                ReconstructionLoudness.Report loudness, int unmasteredBankBytes,
                                 boolean echoBankLimit, boolean bendSizeLimit, int bankPass) {}
 
     private static AssemblyBank compileAssembly(Arrangement arrangement, Map<Integer, ReconstructionEcho.Estimate> estimates,
                                                 boolean audioOnly, ReconstructionTimeMap timeline,
-                                                LoadedProject existing, Path source) throws IOException {
+                                                LoadedProject existing, Path source, boolean fitLoudness) throws IOException {
         boolean echoBankLimit = false, bendSizeLimit = false;
         int bankPass = 0;
         S3kReconstruction.Result result;
@@ -815,6 +823,19 @@ final class ReconstructionCli {
                 else throw failure;
                 continue;
             }
+            var unmastered = result.project();
+            var fit = fitLoudness ? ReconstructionLoudness.fit(unmastered, playback, timeline.frames())
+                    : new ReconstructionLoudness.Fit(unmastered, playback, null);
+            if (fit.project() != unmastered) {
+                var adjusted = fit.project().withReview(project.references(), project.notes());
+                try {
+                    ProjectFiles.encodeSource(adjusted);
+                    project = adjusted;
+                } catch (IOException failure) {
+                    if (!failure.getMessage().endsWith("byte source limit")) throw failure;
+                    fit = ReconstructionLoudness.retained(unmastered, playback, fit.report().before(), "source-limit");
+                }
+            }
             try {
                 if (source == null) ProjectFiles.encodeSource(project);
                 else ProjectFiles.save(source, project, null);
@@ -823,7 +844,8 @@ final class ReconstructionCli {
                 bendSizeLimit = true;
                 continue;
             }
-            return new AssemblyBank(result, playback, echoBankLimit, bendSizeLimit, bankPass);
+            return new AssemblyBank(result.withProject(fit.project()), fit.playback(), fit.report(),
+                    playback.compiled().song().length, echoBankLimit, bendSizeLimit, bankPass);
         }
     }
 
@@ -836,7 +858,7 @@ final class ReconstructionCli {
         // Use the same source size and bank-limit decisions as a rebuild. The replay directory
         // is private and its attachment is only used for matching the canonical source limit.
         var bank = compileAssembly(assembly.arrangement(), Map.of(), score.inputs().audioOnly() != null,
-                ReconstructionTimeMap.of(score), existing, null);
+                ReconstructionTimeMap.of(score), existing, null, true);
         for (var layer : bank.result().layers()) layer.report(outcomes);
         ReconstructionEdits.reportLostSound(allocation, outcomes, bank.result(), outcomes);
         return bank.playback();
@@ -860,7 +882,7 @@ final class ReconstructionCli {
             Path packagePath = target.resolve(OUTPUTS.get(1));
             Path audio = target.resolve(OUTPUTS.get(2));
             Path aligned = timeline.warped() ? target.resolve(STEADY_REFERENCE) : reference;
-            var bank = compileAssembly(arrangement, effects.echoes(), audioOnly, timeline, existing, source);
+            var bank = compileAssembly(arrangement, effects.echoes(), audioOnly, timeline, existing, source, assemblyInputs != null);
             var result = bank.result();
             var playback = bank.playback();
             boolean echoBankLimit = bank.echoBankLimit(), bendSizeLimit = bank.bendSizeLimit();
@@ -931,6 +953,7 @@ final class ReconstructionCli {
                     result.arpeggioExtraNoteBytes(), result.psgEnvelopes());
             var json = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
             var reportJson = json.toJsonTree(report).getAsJsonObject();
+            if (bank.loudness() != null) reportJson.add("loudness", json.toJsonTree(bank.loudness()));
             if (!options.target().s3kRules())
                 reportJson.addProperty("drumKit", options.stockDrums() ? "stock" : "custom");
             if (!result.layers().isEmpty()) reportJson.add("noteLayers", json.toJsonTree(result.layers()));
@@ -945,7 +968,7 @@ final class ReconstructionCli {
                     row.addProperty("psgEnvelopeBytesDelta", psgEnvelopeBytes(result.project()) - psgEnvelopeBytes(without.project()));
                     try {
                         int withoutBytes = compileTarget(without.project()).song().length;
-                        row.addProperty("bankBytesDelta", playback.compiled().song().length - withoutBytes);
+                        row.addProperty("bankBytesDelta", bank.unmasteredBankBytes() - withoutBytes);
                     } catch (ProjectCompiler.BankLimitException failure) {
                         row.addProperty("bankBytesDeltaUnavailable", "bank without this policy exceeds the " + options.target().name() + " limit");
                     }
