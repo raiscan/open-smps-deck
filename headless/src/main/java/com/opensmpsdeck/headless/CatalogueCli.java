@@ -204,7 +204,7 @@ final class CatalogueCli {
     }
 
     private static void audition(String[] args, PrintStream out) throws IOException {
-        var options = options(args, 5, Set.of("--frames", "--midi", "--gate-ticks", "--target"));
+        var options = options(args, 5, Set.of("--frames", "--midi", "--gate-ticks", "--target", "--loudness"));
         var catalogue = InstrumentCatalogue.open(Path.of(args[2]));
         TargetGame target = options.containsKey("--target") ? target(options) : null;
         String variantId = catalogue.match(args[3], target).variant().id();
@@ -214,8 +214,12 @@ final class CatalogueCli {
                     integer(options, "--gate-ticks", 60), false, target)
                 : CataloguePlayback.audition(catalogue, variantId, target);
         int frames = integer(options, "--frames", ProjectRenderTiming.presentationCount(project));
-        WaveFile.render(project, Path.of(args[4]), frames);
-        print(out, new Output(VERSION, profile(project.target()), variantId, frames));
+        var mode = ExportLoudness.parse(options.getOrDefault("--loudness", "off"));
+        var report = mode.writeWave(Path.of(args[4]), wav -> WaveFile.render(project, wav, frames));
+        var summary = new com.google.gson.Gson().toJsonTree(
+                new Output(VERSION, profile(project.target()), variantId, frames)).getAsJsonObject();
+        if (report != null) summary.add("loudness", new com.google.gson.Gson().toJsonTree(report));
+        print(out, summary);
     }
 
     private static void apply(String[] args, PrintStream out) throws IOException {

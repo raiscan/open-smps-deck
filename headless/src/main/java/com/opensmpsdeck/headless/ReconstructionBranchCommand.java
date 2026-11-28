@@ -114,11 +114,15 @@ final class ReconstructionBranchCommand {
                 ReconstructionCli.run(args.toArray(String[]::new), out, err);
             }
             case "render" -> {
+                var mode = option(args, "--loudness", false);
+                var loudness = mode == null ? ExportLoudness.OFF : ExportLoudness.parse(mode);
                 require(args.size() == 1, "render", "expected OUT.wav");
                 var output = Path.of(args.getFirst()).toAbsolutePath().normalize();
                 ReconstructionBranches.requireExport(work, output);
-                Files.copy(ReconstructionBranches.build(work, branch).resolve("render.wav"), output);
+                var raw = ReconstructionBranches.build(work, branch).resolve("render.wav");
+                var mastering = loudness.writeWave(output, wav -> Files.copy(raw, wav));
                 out.println(output);
+                if (mastering != null) out.println(mastering.summary());
             }
             case "edit" -> {
                 require(!args.isEmpty(), "edit", "expected list, add or remove");

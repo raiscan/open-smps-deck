@@ -27,6 +27,12 @@ choose **Separate channel stems** for five FM stems, three PSG tones,
 PSG noise and DAC. Export the stems as a directory or ZIP. A looping native
 bank can be rendered for multiple passes.
 
+Select **Master to −14 LUFS** for a louder WAV or MP3 listening copy. Studio
+measures the selected span and sets its master gain, removes chip DC bias
+and limits true peaks to −1 dBTP. Each channel stem is measured and mastered
+independently. Leave the checkbox clear when you need native PCM or stems
+that sum back to the mix. The export status reports gain and limiter reduction.
+
 Use the SMPS package for a native bank or for any project with declared
 DAC samples or envelopes. OpenGGF's S3K driver is the playback target for
 the native contents. Engine integration uses the bank and its manifest

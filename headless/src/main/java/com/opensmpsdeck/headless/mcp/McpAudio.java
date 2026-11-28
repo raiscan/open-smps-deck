@@ -3,6 +3,7 @@ package com.opensmpsdeck.headless.mcp;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonElement;
 import com.opensmpsdeck.headless.RenderComparison;
+import com.opensmpsdeck.headless.ExportLoudness;
 import com.opensmpsdeck.headless.ReconstructionView;
 import com.opensmpsdeck.headless.ReconstructionStages;
 import com.opensmpsdeck.headless.ReconstructionSections;
@@ -22,6 +23,14 @@ final class McpAudio {
     static final String[] LANES = {"FM1", "FM2", "FM3", "FM4", "FM5", "DAC", "PSG1", "PSG2", "PSG3"};
     private McpAudio() {}
 
+    static ExportLoudness loudness(JsonObject args) {
+        return args.has("loudness") ? ExportLoudness.parse(string(args, "loudness")) : ExportLoudness.OFF;
+    }
+
+    static void report(JsonObject result, ExportLoudness.Report report) {
+        if (report != null) result.add("loudness", McpJson.JSON.toJsonTree(report));
+    }
+
     static JsonObject clip(JsonObject args) throws IOException {
         var range = range(args);
         var project = McpPaths.project(string(args, "project"));
@@ -30,9 +39,11 @@ final class McpAudio {
         var mute = args.has("solo") && solo.isEmpty() ? List.of(LANES) : lanes(args, "mute");
         var mask = ReconstructionView.laneMask(solo, mute);
         var playback = TargetPlayback.prepare(ProjectFiles.load(project).project());
-        WaveFile.renderRange(playback, output, range, mask);
-        return object(Map.of("output", output.toString(), "startFrame", range.start(), "endFrame", range.end(),
+        var report = loudness(args).writeWave(output, wav -> WaveFile.renderRange(playback, wav, range, mask));
+        var result = object(Map.of("output", output.toString(), "startFrame", range.start(), "endFrame", range.end(),
                 "presentations", range.count(), "sampleRate", SAMPLE_RATE));
+        report(result, report);
+        return result;
     }
 
     static JsonObject compare(JsonObject args) throws IOException {

@@ -1,6 +1,7 @@
 package com.opensmpsdeck.studio;
 
 import com.opensmpsdeck.headless.ProjectExport;
+import com.opensmpsdeck.headless.ExportLoudness;
 import com.opensmpsdeck.headless.ProjectExport.Format;
 import com.opensmpsdeck.project.ProjectCompiler.BankLimitException;
 import com.opensmpsdeck.headless.TestInGame;
@@ -60,6 +61,14 @@ final class ExportDialog {
     private static void show(Window owner, StudioProject project, Path projectPath, Path work, TargetGame fallbackTarget,
                              RomLibrary library, Executor worker, Consumer<String> status, boolean redacted,
                              Callable<ProjectExport.Source> journal) {
+        show(owner, project, projectPath, work, fallbackTarget, library, worker, status, redacted, journal,
+                FileChooser::showSaveDialog);
+    }
+
+    static void show(Window owner, StudioProject project, Path projectPath, Path work, TargetGame fallbackTarget,
+                     RomLibrary library, Executor worker, Consumer<String> status, boolean redacted,
+                     Callable<ProjectExport.Source> journal,
+                     java.util.function.BiFunction<FileChooser, Window, java.io.File> selectFile) {
         boolean nativeBank = project != null && project.nativeProgram() != null;
         Callable<ProjectExport.Source> source = journal != null ? journal
                 : () -> project == null ? ProjectExport.open(work) : new ProjectExport.Source(project, work);
@@ -104,6 +113,8 @@ final class ExportDialog {
         var span = new CheckBox("Limit to a span");
         var start = field("0", "export-start");
         var end = field("Song end", "export-end");
+        var loudness = new CheckBox("Master to −14 LUFS");
+        loudness.setId("export-loudness");
         var fade = field("None", "export-fade");
         var loops = field("One pass", "export-loops");
         var stems = new CheckBox("Separate channel stems");
@@ -126,6 +137,7 @@ final class ExportDialog {
         if (nativeBank) form.addRow(4, new Label("Native loop count"), loops);
         form.add(stems, 1, 5);
         form.add(zip, 1, 6);
+        form.add(loudness, 1, 7);
 
         var audioSelected = Bindings.createBooleanBinding(() -> formats.getValue().audio(), formats.valueProperty());
         showWhen(form, audioSelected);
@@ -296,7 +308,8 @@ final class ExportDialog {
                                 bounded ? seconds(start) : null, bounded ? seconds(end) : null,
                                 audio ? seconds(fade) : null, audio && nativeBank && !loops.getText().isBlank()
                                         ? Integer.valueOf(loops.getText().strip()) : null,
-                                split, split && zip.isSelected());
+                                split, split && zip.isSelected(), null, null,
+                                audio && loudness.isSelected() ? ExportLoudness.STREAMING : ExportLoudness.OFF);
             } catch (IllegalArgumentException failure) {
                 error.setText(failure instanceof NumberFormatException
                         ? "Enter seconds as numbers and loop count as a whole number." : failure.getMessage());
@@ -320,7 +333,7 @@ final class ExportDialog {
                         ? () -> new ProjectExport.Source(ProjectFiles.loadSource(work.resolve("arrangement.smps.json")), work)
                         : source;
                 Path verifyRom = packageSelected.get() && override.get() == null ? rom.get() : null;
-                chooseDestination(owner, exportSource, worker, status, value, packageGame, verifyRom);
+                chooseDestination(owner, exportSource, worker, status, value, packageGame, verifyRom, selectFile);
             });
         }
     }
@@ -413,7 +426,8 @@ final class ExportDialog {
 
     private static void chooseDestination(Window owner, Callable<ProjectExport.Source> source,
                                           Executor worker, Consumer<String> status, ProjectExport.Options options,
-                                          RomGame game, Path registeredRom) {
+                                          RomGame game, Path registeredRom,
+                                          java.util.function.BiFunction<FileChooser, Window, java.io.File> selectFile) {
         var chooser = new FileChooser();
         if (options.stems() && !options.zip()) {
             chooser.setTitle("Name a new directory for channel stems");
@@ -424,11 +438,12 @@ final class ExportDialog {
             chooser.setInitialFileName(options.zip() ? "track-stems.zip" : "track." + extension);
             chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Export (*." + extension + ")", "*." + extension));
         }
-        var destination = chooser.showSaveDialog(owner);
+        var destination = selectFile.apply(chooser, owner);
         if (destination == null) return;
         Path output = destination.toPath();
         var progress = new Dialog<ButtonType>();
         progress.initOwner(owner);
+        var reports = new java.util.LinkedHashMap<String, ExportLoudness.Report>();
         var job = new Task<Boolean>() {
             @Override protected Boolean call() throws Exception {
                 updateMessage("Preparing canonical export source…");
@@ -464,7 +479,7 @@ final class ExportDialog {
                     }
                     prepared.write(output, this::report);
                 } else {
-                    ProjectExport.write(opened, output, options, this::report);
+                    ProjectExport.write(opened, output, options, this::report, reports);
                 }
                 return true;
             }
@@ -488,7 +503,11 @@ final class ExportDialog {
         progress.setOnCloseRequest(event -> { if (!job.isDone()) job.cancel(); });
         job.setOnSucceeded(event -> {
             progress.close();
-            status.accept(job.getValue() ? "Exported " + output.getFileName() : "Export cancelled");
+            String details = reports.entrySet().stream()
+                    .map(entry -> entry.getKey() + " · " + entry.getValue().summary())
+                    .collect(java.util.stream.Collectors.joining("\n"));
+            status.accept(job.getValue() ? "Exported " + output.getFileName()
+                    + (details.isEmpty() ? "" : "\n" + details) : "Export cancelled");
         });
         job.setOnFailed(event -> {
             progress.close();

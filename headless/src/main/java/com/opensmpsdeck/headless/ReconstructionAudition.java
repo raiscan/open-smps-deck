@@ -29,7 +29,7 @@ public final class ReconstructionAudition {
     private static final int MAX_VARIANTS = 32;
     static final int FRAME_SAMPLES = STEREO_FRAMES_PER_PRESENTATION * 2;
 
-    public record Candidate(String variantId, String name, String output, List<Double> rms) {}
+    public record Candidate(String variantId, String name, String output, List<Double> rms, ExportLoudness.Report loudness) {}
     public record Result(int startTick, int endTick, boolean solo, List<Double> referenceRms, List<Candidate> candidates,
                          double sourceStart, double sourceEnd, double projectStart, double projectEnd, String noteId) {}
 
@@ -39,6 +39,7 @@ public final class ReconstructionAudition {
         if (args.length < 2) throw new IllegalArgumentException("Expected audition WORK_DIR [options] OUT.wav");
         String lane = null, note = null, time = "source";
         Double start = null, end = null, gain = null;
+        var loudness = ExportLoudness.OFF;
         Boolean solo = null;
         boolean shortlist = false;
         Path reference = null, rmsJson = null;
@@ -64,6 +65,7 @@ public final class ReconstructionAudition {
                 case "--start" -> start = Double.parseDouble(value);
                 case "--end" -> end = Double.parseDouble(value);
                 case "--variant" -> variants.add(value);
+                case "--loudness" -> loudness = ExportLoudness.parse(value);
                 case "--gain" -> gain = Double.parseDouble(value);
                 case "--reference" -> reference = Path.of(value);
                 case "--rms-json" -> rmsJson = Path.of(value);
@@ -71,13 +73,14 @@ public final class ReconstructionAudition {
             }
         }
         var result = run(Path.of(args[0]), lane, start, end, time, note, variants, gain, Boolean.TRUE.equals(solo), shortlist,
-                reference, Path.of(args[args.length - 1]), rmsJson);
+                reference, Path.of(args[args.length - 1]), rmsJson, loudness);
         out.printf(Locale.ROOT, "%.6f–%.6f s source, %.6f–%.6f s project%n",
                 result.sourceStart(), result.sourceEnd(), result.projectStart(), result.projectEnd());
         out.printf(Locale.ROOT, "Ticks %d–%d, %d equal-width RMS bins (dBFS, before A/B matching)%n",
                 result.startTick(), result.endTick(), result.candidates().getFirst().rms().size());
         for (var candidate : result.candidates()) {
             out.println(candidate.name() + " [" + candidate.variantId() + "]  " + db(candidate.rms()) + "  " + candidate.output());
+            if (candidate.loudness() != null) out.println(candidate.loudness().summary());
         }
         if (result.referenceRms() != null) out.println("Reference  " + db(result.referenceRms()));
         if (rmsJson != null) out.println("RMS JSON  " + rmsJson);
@@ -107,13 +110,22 @@ public final class ReconstructionAudition {
     public static Result run(Path work, String lane, Double startSeconds, Double endSeconds, String time, String noteId,
                              List<String> variants, Double gain, boolean solo, Path reference, Path output, Path rmsJson)
             throws IOException {
+        return run(work, lane, startSeconds, endSeconds, time, noteId, variants, gain, solo, reference, output, rmsJson,
+                ExportLoudness.OFF);
+    }
+
+    public static Result run(Path work, String lane, Double startSeconds, Double endSeconds, String time, String noteId,
+                             List<String> variants, Double gain, boolean solo, Path reference, Path output, Path rmsJson,
+                             ExportLoudness loudness) throws IOException {
         return run(work, lane, startSeconds, endSeconds, time, noteId, variants, gain, solo, false,
-                reference, output, rmsJson);
+                reference, output, rmsJson, loudness);
     }
 
     private static Result run(Path work, String lane, Double startSeconds, Double endSeconds, String time, String noteId,
                               List<String> variants, Double gain, boolean solo, boolean shortlist,
-                              Path reference, Path output, Path rmsJson) throws IOException {
+                              Path reference, Path output, Path rmsJson, ExportLoudness loudness) throws IOException {
+        if (loudness != ExportLoudness.OFF && reference != null)
+            throw new IllegalArgumentException("Loudness mastering requires an audition without a level-matched reference");
         var score = ReconstructionStages.readScore(work.resolve("score.json"));
         var timeline = ReconstructionTimeMap.of(score);
         var base = ReconstructionTimeMap.TimeBase.valueOf(time);
@@ -222,8 +234,10 @@ public final class ReconstructionAudition {
                     pcm[t * FRAME_SAMPLES + sample] = samples[sample] / 32768f;
             };
             banks.get(i).render(endFrame, mask, collect);
-            PhraseAudio.write(outputs.get(i), length, pcm, referencePcm);
-            results.add(new Candidate(match.variant().id(), match.variant().name(), outputs.get(i).toString(), envelope(pcm)));
+            var referenceSamples = referencePcm;
+            var mastering = loudness.writeWave(outputs.get(i), wav -> PhraseAudio.write(wav, length, pcm, referenceSamples));
+            results.add(new Candidate(match.variant().id(), match.variant().name(), outputs.get(i).toString(),
+                    envelope(pcm), mastering));
         }
         var gate = ReconstructionTrace.ticks(start, end, timeline);
         var result = new Result(start, end, solo, referencePcm == null ? null : envelope(referencePcm), List.copyOf(results),

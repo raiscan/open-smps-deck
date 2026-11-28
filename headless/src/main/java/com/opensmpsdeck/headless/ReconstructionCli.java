@@ -215,9 +215,11 @@ final class ReconstructionCli {
             return;
         }
         if (args.length >= 2 && args[1].equals("part-render")) {
-            if (args.length != 6 || !args[3].equals("--part"))
+            if ((args.length != 6 && args.length != 8) || !args[3].equals("--part")
+                    || (args.length == 8 && !args[6].equals("--loudness")))
                 throw new IllegalArgumentException("part-render expects WORK_DIR --part ID OUT.wav");
-            out.println(renderPart(Path.of(args[2]), Integer.parseInt(args[4]), Path.of(args[5])));
+            out.println(renderPart(Path.of(args[2]), Integer.parseInt(args[4]), Path.of(args[5]),
+                    args.length == 8 ? ExportLoudness.parse(args[7]) : ExportLoudness.OFF));
             return;
         }
         if (args.length >= 2 && args[1].equals("vocal-render")) {
@@ -603,6 +605,10 @@ final class ReconstructionCli {
     }
 
     static com.google.gson.JsonObject renderPart(Path work, int part, Path output) throws IOException {
+        return renderPart(work, part, output, ExportLoudness.OFF);
+    }
+
+    static com.google.gson.JsonObject renderPart(Path work, int part, Path output, ExportLoudness loudness) throws IOException {
         if (!output.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".wav"))
             throw new IllegalArgumentException("part-render output needs a .wav extension");
         if (Files.exists(output, java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
@@ -641,8 +647,10 @@ final class ReconstructionCli {
         var solo = assembly.partArrangement().arrange(Map.of(), copies, bends, -1, bankPass,
                 new S3kReconstruction.Performance(part, Map.of())).project();
         int frames = ReconstructionTimeMap.of(score).frames();
-        TargetPlayback.prepare(solo).writeWave(output, frames);
+        var playback = TargetPlayback.prepare(solo);
+        var mastering = loudness.writeWave(output, wav -> playback.writeWave(wav, frames));
         var response = new com.google.gson.JsonObject();
+        if (mastering != null) response.add("loudness", json.toJsonTree(mastering));
         response.addProperty("part", part);
         response.addProperty("output", output.toAbsolutePath().toString());
         response.addProperty("frames", frames);

@@ -202,6 +202,29 @@ arrangement's length after detachment. Native exports use the detected end or
 loop, with the project preview length as a fallback. `--loops` requests
 1–99 passes of a detected native loop, subject to the ten-minute bound.
 
+Use `--loudness -14` for listening copies. The default, `--loudness off`,
+preserves the existing export. Mastering measures the selected audio after
+any fade, removes DC, applies a fixed master gain toward −14 LUFS integrated
+and limits true peaks to −1 dBTP. Large transients can keep the final loudness
+below the target. Clips shorter than the 400 ms loudness window still get
+peak protection. Channel stems are mastered independently. Use raw stems
+when you need to preserve their relative balance.
+
+```sh
+java -jar "$deck_jar" export WORK_DIR song.mp3 --format mp3 --loudness -14 --json
+java -jar "$deck_jar" render-project PROJECT.smps.json solo.wav --solo DAC --start 35 --end 53 --loudness -14 --json
+```
+
+`render`, `render-project`, `demo`, `reconstruct part-render`,
+`reconstruct audition` without a reference, `reconstruct vocal-render`,
+`reconstruct render --branch` and `catalog audition`
+accept the same opt-in. MCP equivalents accept `"loudness": "-14"`.
+Mastered export JSON includes integrated input and output loudness, true
+peak, gain, maximum limiter reduction and any final peak trim. The mastering
+option requires ffmpeg even on commands that can write raw WAVs without it.
+Bench, scoring, comparison metrics and the canonical reconstruction
+`render.wav` use raw chip output.
+
 VGM exports the full song at NTSC YM2612 and Sega PSG clocks. It encodes DAC
 bytes as YM2612 register writes, uses the project title in GD3, and marks
 the loop when the native tracks share a repeat point. VGM uses a 44.1 kHz
