@@ -17,6 +17,9 @@ public enum ExportLoudness {
 
     private static final double TARGET = -14;
     private static final double CEILING = -1;
+    // Suppress residual DC filter tails below two input PCM steps before gain.
+    private static final String RESTING_GATE = "agate=threshold=0.000061:range=0:ratio=20:knee=1"
+            + ":attack=0.15:release=5:detection=peak:link=maximum";
 
     public static ExportLoudness parse(String value) {
         return switch (value) {
@@ -107,7 +110,8 @@ public enum ExportLoudness {
             }
             double scale = 32768.0 * Math.max(1, frames);
             return "aeval=val(0)-(" + left / scale + ")|val(1)-(" + right / scale
-                    + "):c=stereo,aformat=channel_layouts=stereo,highpass=f=12:b=4096,aresample=192000";
+                    + "):c=stereo,aformat=channel_layouts=stereo,highpass=f=12:b=4096,"
+                    + RESTING_GATE + ",aresample=192000";
         } catch (UnsupportedAudioFileException failure) {
             throw new IOException("Could not read unmastered PCM", failure);
         }

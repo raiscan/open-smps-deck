@@ -204,8 +204,9 @@ loop, with the project preview length as a fallback. `--loops` requests
 
 Use `--loudness -14` for listening copies. The default, `--loudness off`,
 preserves the existing export. Mastering measures the selected audio after
-any fade, removes DC, applies a fixed master gain toward −14 LUFS integrated
-and limits true peaks to −1 dBTP. Large transients can keep the final loudness
+any fade, removes DC, suppresses near-silence filter tails and applies a
+fixed master gain toward −14 LUFS integrated. Peak limiting holds the output
+under −1 dBTP. Large transients can keep the final loudness
 below the target. Clips shorter than the 400 ms loudness window still get
 peak protection. Channel stems are mastered independently. Use raw stems
 when you need to preserve their relative balance.
