@@ -91,7 +91,7 @@ final class McpTools {
                     field("stemRoles", McpReconstruction.STEM_ROLES, "Map of folder-relative stem files to audio-only role overrides").optional(),
                     field("transcribeUnmapped", "string", "Configured polyphonic transcriber for unmatched tonal stems").optional()),
             tool("reconstruct_branch", "Create, inspect, edit, rebase, stitch, import, render or delete an edit branch.",
-                    McpReconstruction::branch, WORK,
+                    McpReconstruction::branch, WORK, loudnessOption(),
                     choice("action", "Branch operation", "create", "list", "show", "diff", "rebase", "merge", "delete",
                             "import", "edit", "render"),
                     field("name", "string", "Branch name for single-branch operations").optional(),
@@ -152,7 +152,7 @@ final class McpTools {
                     McpTools::export, PROJECT.optional(), WORK.optional(),
                     field("output", "string", "New file or directory inside the project or work directory"),
                     choice("format", "Export format", "wav", "mp3", "vgm", "smps", "package", "portable", "mod", "disasm"),
-                    ROMS,
+                    loudnessOption(), ROMS,
                     field("dpcmClosed", "boolean", "Quantise disassembly WAVs to DPCM-representable PCM").optional(),
                     field("replaceDac", object(Map.of("type", "array", "items", Map.of("type", "integer"))),
                             "Unused retail DAC note numbers to repurpose, in order (S1: 129–130, S2: 129–145, S3K: 129–196)").optional(),
@@ -256,9 +256,9 @@ final class McpTools {
                     field("showDecided", "boolean", "Include accepted and rejected vocal proposals").optional()),
             tool("reconstruct_vocal_render", "Render an FM1-only phrase and compare it with the vocal stem.",
                     (args, progress) -> McpReconstruction.vocalRender(args), WORK,
-                    field("phrase", "string", "Phrase ID from vocal review"), OUTPUT),
+                    field("phrase", "string", "Phrase ID from vocal review"), OUTPUT, loudnessOption()),
             tool("reconstruct_part_render", "Render all placed lanes and layers of one source part to a WAV.",
-                    (args, progress) -> McpReconstruction.partRender(args), WORK, OUTPUT,
+                    (args, progress) -> McpReconstruction.partRender(args), WORK, OUTPUT, loudnessOption(),
                     field("part", "integer", "Source part ID")),
             tool("reconstruct_trace", "Follow source notes through voicing, including saved policy decisions and drum lane blockers.",
                     McpReconstruction::trace, WORK,
@@ -281,7 +281,7 @@ final class McpTools {
             tool("reconstruct_plan_template", "Create roleplan.json from the heuristic's dominant roles per section and part.",
                     (args, progress) -> McpReconstruction.planTemplate(args), WORK),
             tool("reconstruct_audition", "Compare FM variants on a frozen phrase from the assembled arrangement.",
-                    (args, progress) -> McpReconstruction.audition(args), WORK, SOURCE_START.optional(), SOURCE_END.optional(), OUTPUT,
+                    (args, progress) -> McpReconstruction.audition(args), WORK, SOURCE_START.optional(), SOURCE_END.optional(), OUTPUT, loudnessOption(),
                     choice("time", "Time base for bounds (default source)", "source", "project").optional(),
                     field("note", "string", "Trace note ID to audition on its assembled voiced gate").optional(),
                     choice("lane", "FM lane to audition (inferred when using note)", "FM1", "FM2", "FM3", "FM4", "FM5").optional(),
@@ -307,7 +307,7 @@ final class McpTools {
                     (args, progress) -> object(Map.of("valid", true, "summary",
                             cli(List.of("validate", McpPaths.project(string(args, "project")).toString())))), PROJECT),
             tool("render_clip", "Render a project time range through the native chips. Output stays inside the project directory.",
-                    (args, progress) -> McpAudio.clip(args), PROJECT, START, END, OUTPUT,
+                    (args, progress) -> McpAudio.clip(args), PROJECT, START, END, OUTPUT, loudnessOption(),
                     lanes("solo", "If supplied, keep only these lanes").optional(),
                     lanes("mute", "Silence these lanes after applying solo").optional()),
             tool("render_compare", "Concatenate a level-matched rendered excerpt and aligned reference excerpt, in that order. Maximum 60 seconds per side.",
@@ -349,7 +349,7 @@ final class McpTools {
                     field("offset", "integer", "Page start").optional(),
                     field("limit", "integer", "Page size").optional()),
             tool("catalog_audition", "Render a catalogue variant to a new WAV inside the work directory.",
-                    (args, progress) -> catalogue(args, true), CATALOGUE, WORK, OUTPUT,
+                    (args, progress) -> catalogue(args, true), CATALOGUE, WORK, OUTPUT, loudnessOption(),
                     field("variant", "string", "Catalogue variant or asset ID"),
                     choice("target", "Target driver (defaults to the variant's driver)", "s1", "s2", "s3k").optional(),
                     field("frames", "integer", "Number of 60 Hz presentations").optional(),
@@ -426,7 +426,7 @@ final class McpTools {
         var output = McpPaths.output(work, string(args, "output"));
         command.add(string(args, "variant"));
         command.add(output.toString());
-        options(command, args, "frames", "midi", "gateTicks", "target");
+        options(command, args, "frames", "midi", "gateTicks", "target", "loudness");
         var result = McpJson.parse(cli(command)).getAsJsonObject();
         result.addProperty("output", output.toString());
         return result;
@@ -449,7 +449,7 @@ final class McpTools {
         }
         var output = McpPaths.output(work ? input : input.getParent(), string(args, "output"));
         if (string(args, "format").equalsIgnoreCase("disasm")) {
-            if (List.of("start", "end", "fade", "loops", "stems", "zip", "driver", "speedUpTempo",
+            if (List.of("start", "end", "fade", "loops", "stems", "zip", "loudness", "driver", "speedUpTempo",
                     "strictTempo", "noSource", "retailPatch", "license", "packageId", "packageVersion", "authors", "replace").stream().anyMatch(args::has))
                 throw new IllegalArgumentException("Disassembly export accepts roms, dpcmClosed and replaceDac");
             var slots = args.has("replaceDac") ? args.getAsJsonArray("replaceDac").asList().stream()
@@ -476,7 +476,7 @@ final class McpTools {
                 flag(args, "strictTempo"), flag(args, "retailPatch"), romPaths);
         var options = new ProjectExport.Options(format, decimal(args, "start"), decimal(args, "end"), decimal(args, "fade"),
                 args.has("loops") ? args.get("loops").getAsBigDecimal().intValueExact() : null,
-                flag(args, "stems"), flag(args, "zip"), settings);
+                flag(args, "stems"), flag(args, "zip"), settings, null, McpAudio.loudness(args));
         var warnings = new java.util.TreeSet<String>();
         var source = work ? input.resolve("arrangement.smps.json") : input;
         var project = portable || format == ProjectExport.Format.PACKAGE ? ProjectFiles.loadSource(source)
@@ -485,8 +485,11 @@ final class McpTools {
         if (portable) {
             result = ProjectExport.exportPortable(project, output, options, progress);
         } else {
-            warnings.addAll(ProjectExport.write(project, work ? input : null, output, options, progress));
+            var reports = new java.util.LinkedHashMap<String, com.opensmpsdeck.headless.ExportLoudness.Report>();
+            warnings.addAll(ProjectExport.write(new ProjectExport.Source(project, work ? input : null),
+                    output, options, progress, reports));
             result = new JsonObject();
+            if (!reports.isEmpty()) result.add("loudness", McpJson.JSON.toJsonTree(reports));
         }
         if (result.has("warnings"))
             result.getAsJsonArray("warnings").forEach(value -> warnings.add(value.getAsString()));
@@ -495,6 +498,10 @@ final class McpTools {
         result.addProperty("output", output.toString());
         result.addProperty("format", string(args, "format"));
         return result;
+    }
+
+    private static Field loudnessOption() {
+        return choice("loudness", "Audio mastering (default off)", "off", "-14").optional();
     }
 
     private static JsonObject validatePackage(JsonObject args) throws IOException {

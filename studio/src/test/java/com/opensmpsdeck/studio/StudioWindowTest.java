@@ -38,15 +38,45 @@ class StudioWindowTest {
     StudioWindow window;Stage stage;Path file;
     @BeforeAll static void toolkit() throws Exception {
         Assumptions.assumeTrue(Boolean.getBoolean("studio.ui.test"),"UI smoke requires an explicitly isolated display");
-        var ready=new CountDownLatch(1);
-        Platform.startup(()->{Platform.setImplicitExit(false);ready.countDown();});
-        assertTrue(ready.await(10,TimeUnit.SECONDS));
+        var ready = new CountDownLatch(1);
+        Runnable initialized = () -> {
+            Platform.setImplicitExit(false);
+            ready.countDown();
+        };
+        try {
+            Platform.startup(initialized);
+        } catch (IllegalStateException alreadyStarted) {
+            Platform.runLater(initialized);
+        }
+        assertTrue(ready.await(10, TimeUnit.SECONDS));
     }
     @BeforeEach void open() throws Exception {
         file=folder.resolve("shared.smps.json");ProjectFiles.save(file,DemoProject.create(),null);
         fx(()->{stage=new Stage();window=new StudioWindow(stage,file,StudioTestAudio::line);stage.show();stage.getScene().getRoot().applyCss();stage.getScene().getRoot().layout();return null;});
     }
     @AfterEach void close() throws Exception {if(window!=null)fx(()->{window.close();stage.close();return null;});}
+
+    @Test void exportDialogWritesMasteredWav() throws Exception {
+        Path output = folder.resolve("mastered.wav");
+        var finished = new CompletableFuture<String>();
+        var project = DemoProject.create();
+        Platform.runLater(() -> ExportDialog.show(stage, project, file, null, TargetGame.S3K,
+                new RomLibrary(folder.resolve("export-roms.json")), task -> Thread.ofVirtual().start(task),
+                finished::complete, false, null, (chooser, owner) -> output.toFile()));
+        await(() -> dialogPane("export-dialog") != null);
+        fx(() -> {
+            var pane = dialogPane("export-dialog");
+            var loudness = (CheckBox) pane.lookup("#export-loudness");
+            assertFalse(loudness.isSelected());
+            loudness.fire();
+            var button = pane.getButtonTypes().stream()
+                    .filter(type -> type.getButtonData() == ButtonBar.ButtonData.OK_DONE).findFirst().orElseThrow();
+            ((Button) pane.lookupButton(button)).fire();
+            return null;
+        });
+        assertTrue(finished.get(30, TimeUnit.SECONDS).contains("Master gain"));
+        assertTrue(Files.size(output) > 44);
+    }
 
     @Test void exportDialogShowsPackageOptionsAndDriver() throws Exception {
         var library = new RomLibrary(folder.resolve("roms.json"));

@@ -25,12 +25,25 @@ public final class VocalPhraseRender {
                    double pitchComparedSeconds, Double pitchAgreement) {}
 
     static void cli(String[] args, PrintStream out) throws IOException {
-        require(args.length == 4 && args[1].equals("--phrase"), "vocal-render",
+        require((args.length == 4 || args.length == 6 && args[4].equals("--loudness")) && args[1].equals("--phrase"), "vocal-render",
                 "expected WORK_DIR --phrase ID OUT.wav");
-        out.println(render(Path.of(args[0]), args[2], Path.of(args[3])));
+        var loudness = args.length == 6 ? ExportLoudness.parse(args[5]) : ExportLoudness.OFF;
+        out.println(render(Path.of(args[0]), args[2], Path.of(args[3]), loudness));
     }
 
     public static JsonObject render(Path work, String phraseId, Path output) throws IOException {
+        return render(work, phraseId, output, ExportLoudness.OFF);
+    }
+
+    public static JsonObject render(Path work, String phraseId, Path output, ExportLoudness loudness) throws IOException {
+        var result = new JsonObject[1];
+        var report = loudness.writeWave(output, raw -> result[0] = measureRaw(work, phraseId, raw));
+        result[0].addProperty("output", output.toString());
+        if (report != null) result[0].add("loudness", new Gson().toJsonTree(report));
+        return result[0];
+    }
+
+    private static JsonObject measureRaw(Path work, String phraseId, Path output) throws IOException {
         var data = ReconstructionVocalReview.load(work);
         require(data.audio() != null, "vocal-render", "the selected vocal stem is unavailable");
         var phrase = data.spans().stream().filter(span -> span.id().equals(phraseId)).findFirst()

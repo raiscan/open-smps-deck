@@ -32,7 +32,13 @@ public final class ProjectExport {
     }
 
     public record Options(Format format, Double start, Double end, Double fade, Integer loops,
-                          boolean stems, boolean zip, PortableSettings portable, DisasmSettings disasm) {
+                          boolean stems, boolean zip, PortableSettings portable, DisasmSettings disasm,
+                          ExportLoudness loudness) {
+        public Options(Format format, Double start, Double end, Double fade, Integer loops,
+                       boolean stems, boolean zip, PortableSettings portable, DisasmSettings disasm) {
+            this(format, start, end, fade, loops, stems, zip, portable, disasm, ExportLoudness.OFF);
+        }
+
         public Options(Format format, Double start, Double end, Double fade, Integer loops, boolean stems, boolean zip,
                        PortableSettings portable) {
             this(format, start, end, fade, loops, stems, zip, portable, null);
@@ -45,6 +51,9 @@ public final class ProjectExport {
         public Options {
             if (!format.audio() && (start != null || end != null || fade != null || stems || zip))
                 throw new IllegalArgumentException("Span, fade and stems require WAV or MP3");
+            java.util.Objects.requireNonNull(loudness);
+            if (!format.audio() && loudness != ExportLoudness.OFF)
+                throw new IllegalArgumentException("Loudness requires WAV or MP3");
             if (zip && !stems) throw new IllegalArgumentException("ZIP requires stems");
             if (fade != null && !(fade > 0 && fade <= 600))
                 throw new IllegalArgumentException("Fade must be greater than zero and at most 600 seconds");
@@ -114,6 +123,12 @@ public final class ProjectExport {
 
     public static List<String> write(Source source, Path output, Options options,
                                      ReconstructionStages.Progress progress) throws IOException {
+        return write(source, output, options, progress, new java.util.LinkedHashMap<>());
+    }
+
+    public static List<String> write(Source source, Path output, Options options,
+                                    ReconstructionStages.Progress progress,
+                                    java.util.Map<String, ExportLoudness.Report> loudnessReports) throws IOException {
         var project = source.project();
         output = output.toAbsolutePath().normalize();
         if (Files.exists(output, NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
@@ -162,7 +177,7 @@ public final class ProjectExport {
             } else if (!options.stems) {
                 var file = stage.resolve("track." + options.format.extension());
                 audio(playback, file, range, fadeSamples, S3kRenderer.ChannelMask.NONE, options.format,
-                        progress, 0, 1, options.format.name());
+                        progress, 0, 1, options.format.name(), options.loudness, loudnessReports);
                 publish(file, output);
             } else {
                 var folder = Files.createDirectory(stage.resolve("stems"));
@@ -170,7 +185,7 @@ public final class ProjectExport {
                 for (var stem : STEMS) {
                     String name = stem.name() + "." + options.format.extension();
                     audio(playback, folder.resolve(name), range, fadeSamples, stem.mask(), options.format,
-                            progress, names.size(), STEMS.size(), stem.name());
+                            progress, names.size(), STEMS.size(), stem.name(), options.loudness, loudnessReports);
                     names.add(name);
                 }
                 if (options.zip) {
@@ -285,7 +300,7 @@ public final class ProjectExport {
         return result;
     }
 
-    private static void publish(Path staged, Path output) throws IOException {
+    static void publish(Path staged, Path output) throws IOException {
         if (Thread.currentThread().isInterrupted())
             throw new java.io.InterruptedIOException("Export cancelled");
         if (Files.isDirectory(staged, NOFOLLOW_LINKS)) {
@@ -352,12 +367,20 @@ public final class ProjectExport {
 
     private static void audio(TargetPlayback playback, Path output, WaveFile.Range range, int fade,
                               S3kRenderer.ChannelMask mask, Format format, ReconstructionStages.Progress progress,
-                              int index, int count, String name) throws IOException {
+                              int index, int count, String name, ExportLoudness loudness,
+                              java.util.Map<String, ExportLoudness.Report> reports) throws IOException {
         var wav = output.resolveSibling(output.getFileName() + ".pcm.wav");
         render(playback, wav, range, fade, mask, progress, index, count, name);
-        FfmpegAudio.encode(wav, output, format == Format.MP3);
+        String summary = "";
+        if (loudness == ExportLoudness.OFF) {
+            FfmpegAudio.encode(wav, output, format == Format.MP3);
+        } else {
+            var report = loudness.encode(wav, output, format == Format.MP3);
+            reports.put(count == 1 ? "mix" : name, report);
+            summary = " · " + report.summary();
+        }
         Files.delete(wav);
-        progress.report((index + 1) * (range.end() + 1), audioProgressTotal(range, count), "Wrote " + name);
+        progress.report((index + 1) * (range.end() + 1), audioProgressTotal(range, count), "Wrote " + name + summary);
     }
 
     private static void render(TargetPlayback playback, Path output, WaveFile.Range range, int fade,
@@ -423,6 +446,8 @@ public final class ProjectExport {
         Double start = null, end = null, fade = null;
         Integer loops = null;
         boolean stems = false, zip = false;
+        boolean json = false;
+        var loudness = ExportLoudness.OFF;
         var seen = new HashSet<String>();
         var flags = new PortableOptions.Cli();
         for (int i = 3; i < args.length; i++) {
@@ -438,6 +463,7 @@ public final class ProjectExport {
                 continue;
             }
             if (!seen.add(option)) throw new IllegalArgumentException("Duplicate option " + option);
+            if (option.equals("--json")) { json = true; continue; }
             if (option.equals("--stems")) { stems = true; continue; }
             if (option.equals("--zip")) { zip = true; continue; }
             if (option.equals("--dpcm-closed")) { dpcmClosed = true; continue; }
@@ -447,6 +473,7 @@ public final class ProjectExport {
                 case "--format" -> formatName = value;
                 case "--start" -> start = Double.valueOf(value);
                 case "--end" -> end = Double.valueOf(value);
+                case "--loudness" -> loudness = ExportLoudness.parse(value);
                 case "--fade" -> fade = Double.valueOf(value);
                 case "--loops" -> loops = Integer.valueOf(value);
                 default -> throw new IllegalArgumentException("Unknown option " + option);
@@ -454,7 +481,7 @@ public final class ProjectExport {
         }
         if (formatName == null) throw new IllegalArgumentException("Choose --format wav|mp3|vgm|smps|package|portable|mod|disasm");
         if (formatName.equalsIgnoreCase("disasm")) {
-            if (flags.hasPackageOptions() || start != null || end != null || fade != null || loops != null || stems || zip)
+            if (flags.hasPackageOptions() || start != null || end != null || fade != null || loops != null || stems || zip || seen.contains("--loudness") || json)
                 throw new IllegalArgumentException("Disassembly export accepts --rom, --dpcm-closed and --replace-dac");
             var warnings = exportDisasm(Path.of(args[1]), Path.of(args[2]), flags.roms(), dpcmClosed, replaceDac,
                     (done, total, message) -> {});
@@ -472,7 +499,9 @@ public final class ProjectExport {
         Path work = Files.isDirectory(input) ? input : null;
         if (work != null) input = work.resolve("arrangement.smps.json");
         Path output = Path.of(args[2]);
-        var options = new Options(format, start, end, fade, loops, stems, zip);
+        var options = new Options(format, start, end, fade, loops, stems, zip, null, null, loudness);
+        var reports = new java.util.LinkedHashMap<String, ExportLoudness.Report>();
+        if (json && !format.audio()) throw new IllegalArgumentException("--json requires WAV or MP3");
         if (portable) {
             var project = ProjectFiles.loadSource(input);
             var settings = flags.options(project.target());
@@ -486,10 +515,15 @@ public final class ProjectExport {
             var settings = new PortableSettings(null, true, null, null, null, List.of(), List.of(),
                     null, false, false, flags.roms());
             var configured = new Options(format, options.start(), options.end(), options.fade(), options.loops(),
-                    options.stems(), options.zip(), settings);
-            var warnings = write(project, work, output, configured, (done, total, message) -> {});
+                    options.stems(), options.zip(), settings, null, loudness);
+            var warnings = write(new Source(project, work), output, configured, (done, total, message) -> {}, reports);
             ProjectProvenance.printWarnings(warnings, err);
         }
-        out.println("Exported " + format + " to " + args[2]);
+        if (json) {
+            out.println(new com.google.gson.Gson().toJson(java.util.Map.of("output", args[2], "loudness", reports)));
+        } else {
+            out.println("Exported " + format + " to " + args[2]);
+            reports.forEach((name, report) -> out.println(name + " · " + report.summary()));
+        }
     }
 }

@@ -15,13 +15,23 @@ final class FfmpegAudio {
     }
 
     static void encode(Path wav, Path output, boolean mp3) throws IOException {
+        encode(wav, output, mp3, null);
+    }
+
+    static void encode(Path wav, Path output, boolean mp3, String filter) throws IOException {
         var command = new ArrayList<>(List.of("ffmpeg", "-nostdin", "-v", "error", "-n", "-i", wav.toString()));
+        if (filter != null) command.addAll(List.of("-filter_threads", "1", "-af", filter));
         if (mp3) command.addAll(List.of("-codec:a", "libmp3lame", "-q:a", "2", "-f", "mp3"));
-        else command.addAll(List.of("-codec:a", "copy", "-fflags", "+bitexact", "-map_metadata", "-1", "-f", "wav"));
+        else command.addAll(List.of("-codec:a", filter == null ? "copy" : "pcm_s16le", "-fflags", "+bitexact", "-map_metadata", "-1", "-f", "wav"));
         command.add(output.toString());
-        var diagnostic = Files.createTempFile(output.toAbsolutePath().getParent(), ".ffmpeg-", ".log");
+        diagnose(command, output.toAbsolutePath().getParent());
+    }
+
+    static String diagnose(List<String> command, Path directory) throws IOException {
+        var diagnostic = Files.createTempFile(directory, ".ffmpeg-", ".log");
         try {
             run(command, diagnostic);
+            return Files.readString(diagnostic);
         } finally {
             Files.deleteIfExists(diagnostic);
         }

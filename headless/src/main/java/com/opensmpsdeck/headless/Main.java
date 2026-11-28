@@ -218,6 +218,7 @@ public final class Main {
             throw new IllegalArgumentException("wrong number of arguments for " + args[0]);
         }
         int presentations = 120;
+        var loudness = ExportLoudness.OFF;
         int previousPresentations = 0;
         Path previousPath = null;
         var roms = new java.util.ArrayList<Path>();
@@ -227,6 +228,7 @@ public final class Main {
         for (int at = positional; at < args.length;) {
             String option = args[at++];
             if (!options.add(option) && !option.equals("--rom")) throw new IllegalArgumentException("duplicate option " + option);
+            if (option.equals("--json")) continue;
             if (option.equals("--force") || option.equals("--linear")) {
                 if (!projectRender) throw new IllegalArgumentException(option + " requires render-project");
                 continue;
@@ -234,6 +236,7 @@ public final class Main {
             if (at == args.length) throw new IllegalArgumentException("Missing value for " + option);
             String value = args[at++];
             switch (option) {
+                case "--loudness" -> loudness = ExportLoudness.parse(value);
                 case "--frames" -> presentations = parsePresentations(option, value);
                 case "--solo", "--mute", "--start", "--end" -> {
                     if (!projectRender) throw new IllegalArgumentException(option + " requires render-project");
@@ -300,20 +303,36 @@ public final class Main {
         if (options.contains("--frames") && range.end() > limit)
             throw new IllegalArgumentException("Range exceeds --frames");
         var mask = ReconstructionView.laneMask(solo, mute);
+        ExportLoudness.Report report;
+        var warmupPath = previousPath;
+        int warmupFrames = previousPresentations;
+        int duration = presentations;
+        var selectedPlayback = playback;
         try (var target = new ExportTarget(output, options.contains("--force"))) {
-            if (previousPath == null) {
-                if (playback != null) WaveFile.renderRange(playback, target.path(), range, mask);
-                else if (bounded || !mask.equals(S3kRenderer.ChannelMask.NONE)) WaveFile.renderRange(song, target.path(), range, mask);
-                else WaveFile.render(song, target.path(), presentations);
-            } else {
-                requireDifferentFiles(previousPath, output);
-                var previous = PortablePackages.openProject(previousPath, roms, err);
-                if ((playback != null && !playback.target().s3kRules()) || !previous.target().s3kRules())
-                    throw new IllegalArgumentException("Previous-music restoration is available for S3K playback");
-                WaveFile.renderWithPreviousMusic(ProjectCompiler.compileWithAssets(previous), previousPresentations, song, target.path(), range, mask);
-            }
+            report = loudness.writeWave(target.path(), wav -> {
+                if (warmupPath == null) {
+                    if (selectedPlayback != null) WaveFile.renderRange(selectedPlayback, wav, range, mask);
+                    else if (bounded || !mask.equals(S3kRenderer.ChannelMask.NONE)) WaveFile.renderRange(song, wav, range, mask);
+                    else WaveFile.render(song, wav, duration);
+                } else {
+                    requireDifferentFiles(warmupPath, output);
+                    var previous = PortablePackages.openProject(warmupPath, roms, err);
+                    if ((selectedPlayback != null && !selectedPlayback.target().s3kRules()) || !previous.target().s3kRules())
+                        throw new IllegalArgumentException("Previous-music restoration is available for S3K playback");
+                    WaveFile.renderWithPreviousMusic(ProjectCompiler.compileWithAssets(previous), warmupFrames, song, wav, range, mask);
+                }
+            });
             target.publish();
         }
+        if (options.contains("--json")) {
+            var result = new com.google.gson.JsonObject();
+            result.addProperty("output", output.toString());
+            result.addProperty("presentations", range.count());
+            if (report != null) result.add("loudness", new com.google.gson.Gson().toJsonTree(report));
+            out.println(result);
+            return;
+        }
+        if (report != null) out.println(report.summary());
         out.println("Rendered " + range.count() + " presentations to " + output
                 + " (48 kHz stereo, pinned OpenGGF " + (playback == null ? "S3K" : playback.target().name()) + " accurate core)");
     }
@@ -388,7 +407,7 @@ public final class Main {
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar inspect-project PROJECT.json");
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar compile-project PROJECT.json OUTPUT.bin [--linear]");
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar compile-package PROJECT.json OUTPUT.smps.zip [--rom PATH] [--portable [--driver s1|s2|s3k|candescence] [--speed-up-tempo S3K_BYTE] [--strict-tempo] [--retail-patch]]");
-        out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar render-project PROJECT.json OUTPUT.wav [--frames N] [--linear] [--force]");
+        out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar render-project PROJECT.json OUTPUT.wav [--frames N] [--linear] [--force] [--loudness off|-14] [--json]");
         out.println("           [--solo LANES] [--mute LANES] [--start S] [--end S]");
         out.println("           [--previous-project PROJECT.json --previous-frames N]");
         out.println("       render-compare WORK_DIR (--start S --end S | --section NAME) [--time source|project] [--reference WAV] [--render WAV] [--force] OUT.wav|OUT.mp3");

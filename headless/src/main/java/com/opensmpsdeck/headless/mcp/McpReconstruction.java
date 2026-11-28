@@ -166,8 +166,11 @@ final class McpReconstruction {
             case "render" -> {
                 Path output = McpPaths.output(work, string(args, "output"));
                 ReconstructionBranches.requireExport(work, output);
-                Files.copy(ReconstructionBranches.build(work, name, progress).resolve("render.wav"), output);
-                yield object(Map.of("path", output.toString()));
+                var raw = ReconstructionBranches.build(work, name, progress).resolve("render.wav");
+                var mastering = McpAudio.loudness(args).writeWave(output, wav -> Files.copy(raw, wav));
+                var result = object(Map.of("path", output.toString()));
+                McpAudio.report(result, mastering);
+                yield result;
             }
             default -> throw new IllegalArgumentException("Unknown branch action: " + action);
         };
@@ -317,7 +320,7 @@ final class McpReconstruction {
                 args.has("end") ? args.get("end").getAsDouble() : null,
                 args.has("time") ? string(args, "time") : "source", optional(args, "note"), variants, args.has("gain") ? args.get("gain").getAsDouble() : null,
                 args.has("solo") && args.get("solo").getAsBoolean(),
-                args.has("reference") ? McpPaths.input(string(args, "reference")) : null, output, rmsJson);
+                args.has("reference") ? McpPaths.input(string(args, "reference")) : null, output, rmsJson, McpAudio.loudness(args));
         var response = object(result);
         if (rmsJson != null) response.addProperty("rmsJson", rmsJson.toString());
         return response;
@@ -394,7 +397,7 @@ final class McpReconstruction {
         Path work = reviewWork(args);
         McpPaths.managed(work, "arrangement.smps.json");
         return com.opensmpsdeck.headless.VocalPhraseRender.render(work, string(args, "phrase"),
-                McpPaths.output(work, string(args, "output")));
+                McpPaths.output(work, string(args, "output")), McpAudio.loudness(args));
     }
 
     static JsonObject partRender(JsonObject args) throws IOException {
@@ -402,7 +405,7 @@ final class McpReconstruction {
         for (String file : List.of("arrangement.smps.json", "report.json", "voicing.json"))
             McpPaths.managed(work, file);
         return ReconstructionStages.renderPart(work, args.get("part").getAsInt(),
-                McpPaths.output(work, string(args, "output")));
+                McpPaths.output(work, string(args, "output")), McpAudio.loudness(args));
     }
 
     private static Path reviewWork(JsonObject args) throws IOException {

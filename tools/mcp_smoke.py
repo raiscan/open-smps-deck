@@ -481,6 +481,15 @@ for stem in stems:
         with wave.open(str(clip), "rb") as wav:
             assert (wav.getframerate(), wav.getnchannels(), wav.getnframes()) == (48000, 2, 24000)
             assert any(wav.readframes(24000))
+        mastered = work / "mastered.wav"
+        result = rpc.call("render_clip", project=project, output=mastered, start=0.25, end=0.75,
+                          solo=["FM1"], loudness="-14")
+        assert result["loudness"]["outputDbtp"] <= -1, result
+        with wave.open(str(mastered), "rb") as wav:
+            assert wav.getnframes() == 24000
+        result = rpc.call("project_export", workDir=work, output="mastered.mp3", format="mp3", loudness="-14")
+        assert (work / "mastered.mp3").stat().st_size > 0
+        assert result["loudness"]["mix"]["outputDbtp"] <= -1, result
         silent = work / "silent.wav"
         rpc.call("render_clip", project=project, output=silent, start=0.25, end=0.75, solo=["FM1"], mute=["FM1"])
         with wave.open(str(silent), "rb") as wav:

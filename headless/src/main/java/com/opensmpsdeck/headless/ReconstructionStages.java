@@ -352,7 +352,12 @@ public final class ReconstructionStages {
     }
 
     public static com.google.gson.JsonObject renderPart(Path work, int part, Path output) throws IOException {
-        return ReconstructionCli.renderPart(work, part, output);
+        return renderPart(work, part, output, ExportLoudness.OFF);
+    }
+
+    public static com.google.gson.JsonObject renderPart(Path work, int part, Path output,
+                                                       ExportLoudness loudness) throws IOException {
+        return ReconstructionCli.renderPart(work, part, output, loudness);
     }
 
     public static List<String> packageWarnings(Path work) throws IOException {

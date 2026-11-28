@@ -33,6 +33,33 @@ class ProjectExportTest {
         assertEquals(project.name(), parsed.title());
     }
 
+    @Test void masteringRemovesRestingBiasAndLimitsTransientWithoutChangingLength() throws Exception {
+        var mastered = scratch.resolve("mastered.wav");
+        int presentations = 120;
+        var report = ExportLoudness.STREAMING.writeWave(mastered, raw -> WaveFile.write(raw, presentations, sink -> {
+            var pcm = new short[S3kRenderer.STEREO_FRAMES_PER_PRESENTATION * 2];
+            int frame = 0;
+            for (int presentation = 0; presentation < presentations; presentation++) {
+                for (int at = 0; at < pcm.length; at += 2, frame++) {
+                    int signal = frame == 48000 ? 23000 : frame < 24000 || frame >= 72000 ? 0
+                            : (int) (250 * Math.sin(2 * Math.PI * 440 * frame / 48000));
+                    pcm[at] = (short) (signal + 1000);
+                    pcm[at + 1] = (short) (signal - 2000);
+                }
+                sink.accept(pcm);
+            }
+        }));
+        assertTrue(report.gainDb() > 10);
+        assertTrue(report.maxLimiterReductionDb() > 3);
+        assertTrue(report.outputDbtp() <= -1);
+        try (var audio = javax.sound.sampled.AudioSystem.getAudioInputStream(mastered.toFile())) {
+            assertEquals(96000, audio.getFrameLength());
+            audio.skipNBytes(9600 * 4);
+            var resting = audio.readNBytes(400);
+            for (byte sample : resting) assertEquals(0, sample);
+        }
+    }
+
     @Test void detachedWorkSurvivesRunRerunAndReviewWithoutPermission() throws Exception {
         var source = ProjectFiles.load(Path.of("../examples/lantern-walk.smps.json")).project();
         var file = scratch.resolve(ReconstructionReview.ARRANGEMENT);
