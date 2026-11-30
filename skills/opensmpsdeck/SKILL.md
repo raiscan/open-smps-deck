@@ -522,6 +522,17 @@ the BPS when sharing, subject to rights on any stock-derived material.
 It requires the same clean ROM to apply. Studio offers **Export… → Test in
 game…** once the ROM verifies. [Test in game guide](../../docs/user-guide/14-test-in-game.md)
 
+For a quick hardware check of several S3K songs, build a jukebox ROM. It boots
+to a song list on the retail driver and is personal use only.
+
+```sh
+java -jar "$jar" rom-jukebox songs.jukebox.gen a.smps.json b.smps.json
+```
+
+MCP `rom_jukebox` takes absolute `projects` and `out`. A song's own DAC
+samples get a private bank, so songs whose drums don't fit Test in game's
+spare DAC space can still go in a jukebox.
+
 ## Lessons from agent trials
 
 - Judge a change by attack, pitch, rhythm, timbre and balance evidence.

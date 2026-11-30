@@ -311,7 +311,7 @@ returned schemas for optional fields and types.
 | Review a vocal lead | `reconstruct_vocal_review` |
 | Audition and compare | `reconstruct_audition`, `render_clip`, `render_compare`, `catalog_search`, `catalog_audition` (catalogue tools accept optional `target`) |
 | Track project feedback | `reference_add`, `notes_list`, `notes_add`, `notes_resolve` |
-| Test in game | `rom_list`, `rom_set`, `rom_patch` |
+| Test in game | `rom_list`, `rom_set`, `rom_patch`, `rom_jukebox` |
 | Validate, export and check regressions | `project_validate`, `project_export`, `package_validate`, `package_inspect`, `bench_compare` |
 
 `artifact_write` is available for validated configuration such as a
@@ -348,6 +348,13 @@ path. The optional fields include `driver` (`s1`, `s2` or `s3k`), `slot`,
 `titleMusic`, `noDemo`, `loop`, and `force`. Read the returned `report` and
 `warnings` before handing off a patch.
 [CLI and MCP options](../../headless/README.md#test-an-arrangement-in-game)
+
+To check several S3K songs on hardware, `rom_jukebox` builds a personal-use
+ROM that boots to a list of them. Pass absolute `projects` (in list order) and
+`out`. Optional fields are `rom`, `slot`, `autoplay` (song number, or `0`
+for none), `loop`, and `force`. The `report` lists each song's bank and any
+DAC or envelope approximations.
+[Jukebox options](../../headless/README.md#build-a-jukebox-rom)
 
 See the [agent skill](../../skills/opensmpsdeck/SKILL.md) for CLI and Studio
 equivalents, the [stage guide](../architecture/reconstruction-stages.md)

@@ -65,6 +65,13 @@ final class Placement {
         return new Song(bank, List.copyOf(placed));
     }
 
+    /** Lowest bank that is entirely free. */
+    int emptyBank() {
+        for (var bank : byBank().entrySet())
+            if (capacity(bank.getValue()) == WINDOW) return bank.getKey();
+        throw new IllegalArgumentException("No empty 32 KB bank is left for the song's DAC samples.");
+    }
+
     static IllegalArgumentException oversized(int compiledSize, int capacity) {
         return new IllegalArgumentException("Compiled song size %d bytes; largest placeable bank capacity %d bytes "
                 .formatted(compiledSize, capacity)

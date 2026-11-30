@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.TreeSet;
 
 import static com.opensmpsdeck.headless.rompatch.S3kRevision.*;
 import static com.opensmpsdeck.headless.rompatch.SongLayout.*;
@@ -50,52 +49,20 @@ public final class RomPatch {
             throw new IllegalArgumentException("Unsupported cartridge image. ROM patch requires the verified 4 MiB locked-on S3&K ROM (SHA-1 " + SHA1 + ")");
         boolean title = options.titleMusic() && options.slot() != DEFAULT_SLOT;
         PatchCode.verify(rom, title, options.noDemo());
-        byte[] source = compiled.song();
         var placement = new Placement(fragments());
-        if (source.length > WINDOW) throw Placement.oversized(source.length, placement.capacity());
-        var input = SongInput.of(compiled, source, relocations);
         byte[] driver = driverRam(rom);
-        int header = input.header(), base = input.base();
-        var layout = SongLayout.music(source, base, header, input.voiceCount(), true);
-        var operands = new TreeSet<>(layout.pointers());
-        for (int relocation : input.relocations()) {
-            if (!operands.contains(relocation))
-                throw invalid(relocation, "package relocation is not a recognized bank pointer");
-        }
-        if (options.loop()) {
-            var rewrite = SongLoop.rewrite(source, base, header, layout, operands);
-            source = rewrite.bytes();
-            header = rewrite.header();
-            operands.clear();
-            rewrite.relocations().forEach(operands::add);
-            if (source.length > WINDOW) throw Placement.oversized(source.length, placement.capacity());
-            layout = SongLayout.music(source, base, header, input.voiceCount(), true);
-        }
-        checkGlobalVoices(input, source, header, driver);
-
         var edits = new RomEdits(rom);
-        var ram = new LinkedHashMap<Integer, Byte>();
-        // Allocate the bounded DAC space before the song so the track cannot
-        // take a required note pointer or fragment in that bank.
-        var dac = PatchAssets.dac(input, layout, source, driver, placement, edits, ram);
-        var envelopes = PatchAssets.envelopes(input, layout, source, driver, ram);
-        int slotOffset = options.slot() - 1;
-        int bankEntry = MUSIC_BANKS + slotOffset, pointerEntry = MUSIC_POINTERS + 2 * slotOffset;
-        ram.put(bankEntry, (byte) 0);
-        PatchAssets.putWord(ram, pointerEntry, 0);
+        var built = S3kSongBuild.build(driver, compiled, relocations, options.loop(), options.slot(),
+                placement, edits, input -> DAC_BANK);
+        var ram = built.ram();
+        var song = built.song();
+        var dac = built.dac();
+        var envelopes = built.envelopes();
         int stubLength = PatchCode.stub(ram).length;
-        var song = placement.song(layout.pieces(), source.length);
         int stubOffset = placement.findAligned(stubLength);
         if (stubOffset < 0)
             throw new IllegalArgumentException("No proven-free fragment can hold the driver stub and selected assets. Shorten the song or reduce layering.");
-        ram.put(bankEntry, (byte) song.bank());
-        PatchAssets.putWord(ram, pointerEntry, song.pointer(header));
         edits.write(stubOffset, PatchCode.stub(ram), "Z80 table setup stub");
-        var relocated = song.relocate(source, base, operands);
-        for (var piece : song.pieces()) {
-            edits.write(piece.romOffset(), java.util.Arrays.copyOfRange(relocated,
-                    piece.source().start(), piece.source().end()), "song");
-        }
         PatchCode.install(edits, stubOffset, options.slot(), title, options.noDemo());
         PatchCode.checksums(edits);
 
@@ -105,7 +72,7 @@ public final class RomPatch {
         report.put("outputSha256", hash("SHA-256", edits.bytes()));
         report.put("slot", options.slot());
         report.put("bank", song.bank());
-        report.put("headerPointer", song.pointer(header));
+        report.put("headerPointer", song.pointer(built.header()));
         report.put("compiledSize", compiled.song().length);
         report.put("freeBytesByBank", freeBytesByBank(fragments()));
         report.put("fragments", song.pieces());
@@ -117,15 +84,7 @@ public final class RomPatch {
             report.put("psgTable", Map.of("start", PSG_FREE_START, "end",
                     ram.keySet().stream().filter(at -> at >= PSG_FREE_START && at < PSG_FREE_END)
                             .mapToInt(Integer::intValue).max().orElseThrow() + 1));
-        var approximations = new ArrayList<String>();
-        for (var entry : dac) {
-            if (!entry.exact()) approximations.add("DAC note 0x%02X → 0x%02X (4-bit DPCM at rate %d)"
-                    .formatted(entry.note(), entry.mappedNote(), entry.rate()));
-        }
-        for (var entry : envelopes) {
-            if (!entry.exact()) approximations.add("PSG envelope %d → stock envelope %d"
-                    .formatted(entry.index(), entry.mappedIndex()));
-        }
+        var approximations = built.approximations();
         report.put("approximations", approximations);
         var warnings = new ArrayList<>(List.of(WARNING));
         if (options.slot() != DEFAULT_SLOT && !title)
@@ -133,18 +92,6 @@ public final class RomPatch {
         warnings.addAll(approximations);
         report.put("warnings", warnings);
         return new Result(edits.bytes(), new Gson().toJsonTree(report).getAsJsonObject());
-    }
-
-    private static void checkGlobalVoices(SongInput input, byte[] song, int header, byte[] ram) {
-        int pointer = word(song, header);
-        if (pointer != 0 && (input.base() != WINDOW || pointer >= WINDOW)) return;
-        int at = pointer == 0 ? word(ram, 0x1302) : pointer;
-        if (at < word(ram, 0x1302) || at >= PSG_FREE_START)
-            throw invalid(header, "global voice pointer is outside the retail table");
-        for (var voice : input.project().globalVoices())
-            for (int value : voice.bytes())
-                if (at >= PSG_FREE_START || u8(ram, at++) != value)
-                    throw invalid(header, "project global voices differ from the retail sound driver");
     }
 
     private static Map<Integer, Integer> freeBytesByBank(List<Span> free) {

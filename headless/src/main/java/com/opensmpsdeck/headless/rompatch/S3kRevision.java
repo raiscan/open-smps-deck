@@ -80,5 +80,8 @@ final class S3kRevision {
         }
     }
 
-    static int dacPointer(int note) { return DAC_BANK * WINDOW + 2 * (note - DAC_FIRST); }
+    static int dacPointer(int note) { return dacPointer(DAC_BANK, note); }
+
+    /** Each DAC bank starts with a note pointer table that the driver reads through the bank window. */
+    static int dacPointer(int bank, int note) { return bank * WINDOW + 2 * (note - DAC_FIRST); }
 }

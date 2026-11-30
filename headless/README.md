@@ -357,6 +357,36 @@ and the layouts for [S1](../docs/architecture/s1-rom-patch.md),
 [S2](../docs/architecture/s2-rom-patch.md) and
 [S3K](../docs/architecture/s3k-rom-patch.md).
 
+## Build a jukebox ROM
+
+The jukebox is a standalone S3K test ROM. It boots straight to a list of
+your songs and plays them on the real S&K Z80 sound driver. There's no level to
+load and no in-game patch site. It takes S3K projects and legacy S3K packages,
+and the same locked-on S3K ROM as Test in game.
+
+```sh
+java -jar "$deck_jar" rom-jukebox songs.jukebox.gen verse.smps.json chorus.smps.zip
+java -jar "$deck_jar" rom-jukebox songs.jukebox.gen a.smps.json b.smps.json --autoplay 2 --loop
+```
+
+- Songs are listed in argument order, up to 99, using each project's name.
+  Up and Down select a song. A, C or Start plays it. B stops playback.
+- `--autoplay N` plays song N at boot (default `1`). `--autoplay none`
+  waits on the list.
+- `--slot ID` selects the music ID the songs use (default `0x25`).
+  `--loop` loops each song, as it does for `rom-patch`. `--force` replaces an
+  existing output.
+- Each song must fit in one 32 KB bank. A song's own DAC samples get a
+  private 32 KB bank, so songs never compete for DAC space.
+
+The output is a 4 MB image. It contains the retail sound driver and sound
+banks, so it is for personal use only. Do not redistribute it. The JSON report
+lists each song's bank, DAC and envelope mappings, and any approximations. The
+front end is pinned in [`upstream/s3k-jukebox.lock.json`](../upstream/s3k-jukebox.lock.json).
+MCP exposes `rom_jukebox` with absolute `projects` (an array) and `out`,
+plus optional `rom`, `slot`, `autoplay` (song number, `0` for none), `loop`
+and `force`. See the [jukebox layout](../docs/architecture/s3k-jukebox.md).
+
 ## External stem separation
 
 Start with a local WAV or MP3 to build an S3K arrangement without MIDI.

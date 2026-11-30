@@ -101,3 +101,20 @@ slot from the title screen, pass `--slot ID --title-music`. Existing output file
 
 The project verifies playback in emulators only. Users perform real-hardware
 testing on their own equipment.
+
+## Build a jukebox ROM
+
+For quick hardware checks of several S3K songs, build a jukebox instead. It
+boots straight to a list of your songs and plays them on the same S&K sound
+driver, with no title screen or level to wait for.
+
+```sh
+java -jar "$deck_jar" rom-jukebox songs.jukebox.gen verse.smps.json chorus.smps.zip
+```
+
+The first song plays at boot. Up and Down select a song, A, C or Start plays
+it, and B stops. The screen shows the time since the song started. Pass
+`--autoplay none` to wait on the list, or `--loop` to loop each song. The
+jukebox uses the locked-on S3K ROM from your library and contains its sound
+driver and sound banks. **Personal use only. Do not redistribute.** See the
+[headless guide](../../headless/README.md#build-a-jukebox-rom) for all options.

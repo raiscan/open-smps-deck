@@ -24,7 +24,7 @@ final class PatchAssets {
     private PatchAssets() {}
 
     static List<DacMapping> dac(SongInput input, SongLayout layout, byte[] song, byte[] driver,
-                                Placement placement, RomEdits edits, Map<Integer, Byte> ram) {
+                                Placement placement, RomEdits edits, Map<Integer, Byte> ram, int bank) {
         int count = input.dac().size();
         if (count > FREE_DAC_NOTES.size())
             throw new IllegalArgumentException("The song needs %d DAC notes but only %d are unused in this revision. Reduce the number of drum samples."
@@ -41,15 +41,15 @@ final class PatchAssets {
             int note = FREE_DAC_NOTES.get(noteMap.size());
             noteMap.put(entry.getKey(), note);
             // All pointer slots are reserved before packing payloads in the DAC bank.
-            placement.reserve(dacPointer(note), 2);
+            placement.reserve(dacPointer(bank, note), 2);
             int end = byteCount + 5 + (entry.getValue().pcm().length + 1) / 2;
             pieces.add(new Span(byteCount, end));
             byteCount = end;
         }
-        var packed = placement.packBank(DAC_BANK, pieces);
+        var packed = placement.packBank(bank, pieces);
         if (packed == null)
             throw new IllegalArgumentException("DAC data needs %d bytes in bank 0x%02X. The descriptors and samples do not fit in its remaining free fragments. Shorten or reduce the drum samples."
-                    .formatted(byteCount, DAC_BANK));
+                    .formatted(byteCount, bank));
 
         var result = new ArrayList<DacMapping>();
         int index = 0;
@@ -64,12 +64,12 @@ final class PatchAssets {
             word(descriptor, 1, encoded.length);
             word(descriptor, 3, WINDOW + (payload + 5) % WINDOW);
             System.arraycopy(encoded, 0, descriptor, 5, encoded.length);
-            edits.write(dacPointer(note), pointer, "DAC pointer");
+            edits.write(dacPointer(bank, note), pointer, "DAC pointer");
             edits.write(payload, descriptor, "DAC descriptor and DPCM");
-            ram.put(DAC_BANKS + note - 0x80, (byte) DAC_BANK);
+            ram.put(DAC_BANKS + note - 0x80, (byte) bank);
 
             byte[] decoded = Dpcm.decode(encoded, deltas);
-            result.add(new DacMapping(sourceNote, note, sample.id(), sample.rate(), dacPointer(note), payload,
+            result.add(new DacMapping(sourceNote, note, sample.id(), sample.rate(), dacPointer(bank, note), payload,
                     Arrays.equals(sample.pcm(), decoded), Dpcm.compare(sample.pcm(), decoded)));
         }
         remapDac(layout, song, noteMap);
