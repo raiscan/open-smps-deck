@@ -178,7 +178,7 @@ for stem in stems:
         expected = set("""
             transcribers_list separators_list separate reconstruct_import reconstruct_run reconstruct_stage reconstruct_describe reconstruct_plan_template
             reconstruct_audition reconstruct_vibrato_review reconstruct_vocal_review reconstruct_vocal_render reconstruct_part_render reconstruct_trace reconstruct_trace_diff reconstruct_view reconstruct_branch reconstruct_edit reconstruct_sections reconstruct_voices
-            artifact_read artifact_write project_validate project_export reconstruct_rerun package_validate package_inspect rom_patch
+            artifact_read artifact_write project_validate project_export reconstruct_rerun package_validate package_inspect rom_patch rom_jukebox
             render_clip render_compare notes_list notes_add notes_resolve reference_add
             catalog_search catalog_audition bench_compare rom_list rom_set
         """.split())
