@@ -23,6 +23,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class S3kJukeboxTest {
     // A DAC track that rests for 4 ticks, then stops.
     private static final String PLAIN = "0000010001000a0000008004f2";
+    // A one-event note view: grid 6 frames, C4 on FM1 for 12 frames.
+    private static final byte[] SCORE = hex("0600" + "0AAB" + "0001" + "000C" + "0000000C" + "4C00" + "3C00");
 
     @Test void frontEndMatchesItsUpstreamPin() throws Exception {
         var lock = JsonParser.parseString(Files.readString(Path.of("../upstream/s3k-jukebox.lock.json"))).getAsJsonObject();
@@ -76,7 +78,7 @@ class S3kJukeboxTest {
         // The same DAC track, playing the song's own sample on note 0x81.
         byte[] drums = hex("0000010001000a0000008104f2");
         var entries = List.of(
-                new Entry("Plain", new CompiledProject(hex(PLAIN), List.of()), List.of()),
+                new Entry("Plain", new CompiledProject(hex(PLAIN), List.of()), List.of(), SCORE),
                 new Entry("Drums", new CompiledProject(drums, List.of(), List.of(sample)), List.of()));
         var result = build(rom, entries, new Options(0x25, false, 1));
         byte[] image = result.bytes();
@@ -130,6 +132,13 @@ class S3kJukeboxTest {
             }
         }
         assertNotEquals(headers[0], headers[1]);
+
+        // Only the first song has a note view. It sits outside the front end and retail sound.
+        int score = code.getInt(MANIFEST + ENTRIES + 44);
+        assertTrue(score >= IMAGE_END && score % 2 == 0);
+        for (var span : RETAIL_SOUND) assertTrue(score + SCORE.length <= span.start() || score >= span.end());
+        assertArrayEquals(SCORE, Arrays.copyOfRange(image, score, score + SCORE.length));
+        assertEquals(0, code.getInt(MANIFEST + ENTRIES + ENTRY_SIZE + 44));
         var report = result.report();
         assertEquals(2, report.getAsJsonArray("songs").size());
         assertTrue(report.getAsJsonArray("warnings").get(0).getAsString().contains("Personal use only"));

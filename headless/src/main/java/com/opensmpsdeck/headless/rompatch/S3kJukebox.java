@@ -25,22 +25,28 @@ import static com.opensmpsdeck.headless.rompatch.SongLayout.*;
  */
 public final class S3kJukebox {
     public static final String FRONTEND_RESOURCE = "/com/opensmpsdeck/headless/jukebox/frontend.bin";
-    public static final String FRONTEND_SHA256 = "8c93a02170ffafe4ec2ca74de89928bdc6dc3ba5de815e45725d55c531f23d1d";
+    public static final String FRONTEND_SHA256 = "c886376d4e6618399c5029354d2680af29c352940e2271a0af9e56a2b01f5d7a";
     public static final int MAX_SONGS = 99, TITLE_BYTES = 32;
     public static final String WARNING = "The jukebox ROM contains the sound driver and sound banks from your retail ROM. "
             + "Personal use only. Do not redistribute.";
 
     // Exporter contract (Jukebox/jukebox.asm in the pinned skdisasm fork).
     static final int MANIFEST = 0x10000, MANIFEST_SIZE = 0x8000, DRIVER_IMAGE = 0x18000, IMAGE_END = 0x1A000;
-    static final int CHECKSUM = 0x18E, ROM_END = 0x1A4, ENTRIES = 0x10, ENTRY_SIZE = 48, VERSION = 1;
+    static final int CHECKSUM = 0x18E, ROM_END = 0x1A4, ENTRIES = 0x10, ENTRY_SIZE = 48, VERSION = 2;
     static final int IMAGE_SIZE = 0x400000, NO_AUTOPLAY = 0xFFFF;
     // Banks the retail driver reads: SK music 1–2, DAC 1 and SFX; S3 music 3–5; S3 DAC 2–3.
     static final List<Span> RETAIL_SOUND = List.of(
             new Span(0x0E0000, 0x100000), new Span(0x2C8000, 0x2E0000), new Span(0x2E8000, 0x2F8000));
 
-    public record Entry(String title, CompiledProject compiled, List<Integer> relocations) {
+    /** {@code score} is the front end's note view (JukeboxScore layout), or null for none. */
+    public record Entry(String title, CompiledProject compiled, List<Integer> relocations, byte[] score) {
         public Entry {
             relocations = List.copyOf(relocations);
+            score = score == null ? null : score.clone();
+        }
+
+        public Entry(String title, CompiledProject compiled, List<Integer> relocations) {
+            this(title, compiled, relocations, null);
         }
     }
 
@@ -114,8 +120,23 @@ public final class S3kJukebox {
             song.put("envelopeMap", built.envelopes());
             song.put("ramWrites", built.ram().size());
             song.put("approximations", built.approximations());
+            song.put("scoreBytes", entry.score() == null ? 0 : entry.score().length);
             built.approximations().forEach(text -> warnings.add(title + ": " + text));
             songs.add(song);
+        }
+        // Scores go last so they never take a bank a song or its DAC samples need.
+        for (int index = 0; index < entries.size(); index++) {
+            byte[] score = entries.get(index).score();
+            if (score == null) continue;
+            int at = placement.findContiguous(score.length);
+            if (at < 0) {
+                warnings.add("Song %d: no space is left for its note view.".formatted(index + 1));
+                songs.get(index).put("scoreBytes", 0);
+                continue;
+            }
+            placement.reserveRange(at, score.length);
+            edits.write(at, score, "note view");
+            manifest.putInt(ENTRIES + index * ENTRY_SIZE + 44, at);
         }
         edits.write(MANIFEST, manifest.array(), "jukebox manifest");
         byte[] bytes = edits.bytes();

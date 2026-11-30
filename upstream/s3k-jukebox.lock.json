@@ -2,16 +2,16 @@
   "schemaVersion": 1,
   "repository": "https://github.com/raiscan/skdisasm.git",
   "branch": "jukebox",
-  "revision": "fa635f6621482ae865b698829aec32aead04d340",
+  "revision": "364487ace0d624672094e072d176f4ecf6e0c6c4",
   "build": "lua buildJukebox.lua",
   "output": "Jukebox/jukebox.bin",
   "resource": "headless/src/main/resources/com/opensmpsdeck/headless/jukebox/frontend.bin",
-  "sha256": "8c93a02170ffafe4ec2ca74de89928bdc6dc3ba5de815e45725d55c531f23d1d",
+  "sha256": "c886376d4e6618399c5029354d2680af29c352940e2271a0af9e56a2b01f5d7a",
   "contract": {
     "manifest": "0x010000",
     "manifestSize": "0x8000",
     "driverImage": "0x018000",
     "imageEnd": "0x01A000",
-    "manifestVersion": 1
+    "manifestVersion": 2
   }
 }

@@ -28,7 +28,7 @@ only. Do not redistribute.**
 | `0E0000–0FFFFF` | Banks `1C–1F`: SK music, DAC bank 1, SFX and SEGA PCM |
 | `2C8000–2DFFFF` | Banks `59–5B`: S3 music |
 | `2E8000–2F7FFF` | Banks `5D–5E`: S3 DAC banks |
-| everything else from `01A000` | Songs and per-song DAC banks |
+| everything else from `01A000` | Songs, per-song DAC banks, then note view scores |
 
 Every retail sound bank stays at its retail address. The driver's bank and
 pointer tables then resolve exactly as in the game, and so do stock DAC
@@ -58,6 +58,33 @@ For each play, the front end does the following:
    `zInitAudioDriver` silences every channel.
 4. Eight frames later, write the music ID to `zMusicNumber`, as `Play_Music` does.
 
-B reloads the driver with no song. The fork's
+B reloads the driver with no song.
+
+## Note view
+
+While a song plays, the front end scrolls the song's notes past a playhead,
+Mario Paint style. FM, PSG and noise channels each have their own icon and
+colour, notes sit on a grand staff with sharp signs, held notes trail a line,
+and drums share a lane below the staff. A legend names each channel's
+current note.
+
+`JukeboxScore` builds each song's score with the pinned sequencer, one driver
+update at a time, so every event carries the driver update that starts it.
+The exporter picks a step length from 4 to 16 updates that fits the song's
+onsets and quantises each note to its nearest step. Scores go into free space
+after every song is placed, so they never take a bank a song needs. A song
+whose score does not fit plays without a note view, with a warning.
+
+The front end needs no Z80 bus access during playback. VInt counts driver
+updates as the driver does, including the PAL double update, starting when
+the front end writes the music ID. An emulator check placed each drum onset
+one frame after the matching update, so the view draws one update ahead to
+match what you hear. The score covers the first pass of the song; with
+`--loop` the view goes blank after the first pass.
+
+Songs with the same project name gain the nearest folder that tells them
+apart, as in `ouse - neon`.
+
+The fork's
 [README](https://github.com/raiscan/skdisasm/blob/jukebox/Jukebox/README.md)
 documents the manifest format.

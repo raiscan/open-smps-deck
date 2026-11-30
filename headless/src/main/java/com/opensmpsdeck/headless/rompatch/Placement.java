@@ -123,6 +123,31 @@ final class Placement {
         return best;
     }
 
+    /** Lowest even address with {@code size} contiguous free bytes, across bank boundaries. */
+    int findContiguous(int size) {
+        var spans = free.stream().sorted(Comparator.comparingInt(Span::start)).toList();
+        int start = -1, end = -1;
+        for (var span : spans) {
+            if (span.start() != end) start = (span.start() + 1) & -2;
+            end = span.end();
+            if (end - start >= size) return start;
+        }
+        return -1;
+    }
+
+    /** Reserves a range that may cross the free spans' bank splits. */
+    void reserveRange(int start, int size) {
+        while (size > 0) {
+            int at = start;
+            var span = free.stream().filter(gap -> gap.start() <= at && at < gap.end()).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Patch allocation overlaps occupied bytes at ROM 0x%06X".formatted(at)));
+            int length = Math.min(size, span.end() - start);
+            reserve(start, length);
+            start += length;
+            size -= length;
+        }
+    }
+
     void reserve(int start, int size) {
         for (int i = 0; i < free.size(); i++) {
             var gap = free.get(i);
