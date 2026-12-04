@@ -329,6 +329,22 @@ where available. Other instances and the group definition remain linked.
 See the [nested example](../examples/signal-garden.smps.json) and the
 [headless group commands](../headless/README.md#build-nested-arrangements).
 
+## Song loop
+
+An arrangement can carry an optional `loop` object with `startTick` and
+`endTick` (`0 <= startTick < endTick`). Compilation cuts every clip at
+`endTick` and ends each channel with an `F6` jump back to its position at
+`startTick`, instead of a stop. A clip that spans `startTick` is split there.
+The part after the cut replays that iteration's earlier state commands and
+attacks any held note again. Channels that use PSG noise or an FM volume
+envelope clear it at the loop start. Previews and WAV exports render the first
+pass to `endTick`. Native projects keep their own control flow and reject
+`loop`.
+
+```json
+"loop": {"startTick": 2157, "endTick": 7502}
+```
+
 ## External editing and concurrency
 
 Write a complete UTF-8 sibling file, then atomically rename it over the project

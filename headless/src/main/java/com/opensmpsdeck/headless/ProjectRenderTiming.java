@@ -15,6 +15,8 @@ public final class ProjectRenderTiming {
             return classic.previewFrames(project, classic.projectTempo(project).targetByte());
         long end = GroupArrangement.flatten(project).stream().mapToInt(clip -> clip.endTick()).max().orElse(0);
         end = Math.max(end, ProjectCompiler.dacEndTick(project));
+        // A looping song plays its first pass; the tail below runs on into the jump.
+        if (project.loop() != null) end = project.loop().endTick();
         // Header-tempo phase/load allowance plus one second of chip/mixer tail.
         long presentations = (long) Math.ceil((end + 2L) * 256.0 / (256 - project.tempo())) + 60;
         if (presentations > S3kRenderer.MAX_PRESENTATIONS)

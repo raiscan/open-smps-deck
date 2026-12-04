@@ -48,10 +48,24 @@ public final class ProjectCompiler {
     private static byte[] compile(StudioProject project, Encoding encoding, java.util.Set<Integer> relocations) {
         List<Clip> clips = ProjectFormat.validatedClips(project);
         if (project.nativeProgram()!=null) return project.nativeProgram().bank();
+        LoopPoints loop = project.loop();
+        Map<String,List<Clip>> entries = Map.of();
+        java.util.Set<String> continuations = java.util.Set.of();
         if (project.formatVersion() == 6) {
             project = new StudioProject(project.arrangementVersion(), project.name(), project.mode(),
                     project.ticksPerBeat(), project.tempo(), project.voices(), project.sequences(), clips,
                     project.envelopes(), project.samples(), project.target(), project.nativeTempo());
+        }
+        if (loop != null) {
+            Map<String,Sequence> originals=new HashMap<>();
+            for (Sequence s : project.sequences()) originals.put(s.id(),s);
+            var added = new java.util.ArrayList<Sequence>();
+            var prepared = ProjectLoops.prepareWithEntries(loop, project.clips(), originals, added);
+            entries = prepared.entries();
+            continuations = prepared.continuations();
+            var sequences = new java.util.ArrayList<>(project.sequences()); sequences.addAll(added);
+            project = project.withArrangement(project.arrangementVersion(), project.voices(), sequences, prepared.clips(),
+                    project.envelopes(), project.samples());
         }
         Map<String,Sequence> sources=new HashMap<>(); Map<String,List<NoteEvent>> notes=new HashMap<>();
         for (Sequence s : project.sequences()) { sources.put(s.id(),s); notes.put(s.id(),s.notes().stream().sorted(Comparator.comparingInt(NoteEvent::tick)).toList()); }
@@ -72,9 +86,9 @@ public final class ProjectCompiler {
         Bank out=new Bank(relocations); for(int i=0;i<header;i++) out.put(0);
         out.set(2,fm); out.set(3,psg); out.set(4,1); out.set(5,project.tempo());
         boolean compact = encoding == Encoding.COMPACT;
-        dacLane(out,project,sources,compact); // DAC must always be the first positional slot.
-        for(int channel=1;channel<fm;channel++) lane(out,project,"FM"+channel,6+4*channel,sources,notes,voices,psgEnvelopes,modulationEnvelopes,compact);
-        for(int channel=1;channel<=psg;channel++) lane(out,project,"PSG"+channel,6+4*fm+6*(channel-1),sources,notes,voices,psgEnvelopes,modulationEnvelopes,compact);
+        dacLane(out,project,sources,compact,loop); // DAC must always be the first positional slot.
+        for(int channel=1;channel<fm;channel++) lane(out,project,"FM"+channel,6+4*channel,sources,notes,voices,psgEnvelopes,modulationEnvelopes,compact,loop,entries.get("FM"+channel),continuations);
+        for(int channel=1;channel<=psg;channel++) lane(out,project,"PSG"+channel,6+4*fm+6*(channel-1),sources,notes,voices,psgEnvelopes,modulationEnvelopes,compact,loop,entries.get("PSG"+channel),continuations);
         if(!project.voices().isEmpty()) {
             out.word(0,out.size());
             for(Voice v : project.voices()) for(int b : v.bytes()) out.put(b);
@@ -130,14 +144,18 @@ public final class ProjectCompiler {
         return (numerator+divisor-1)/divisor;
     }
 
-    private static void dacLane(Bank bank,StudioProject project,Map<String,Sequence> sources,boolean compact) {
+    private static void dacLane(Bank bank,StudioProject project,Map<String,Sequence> sources,boolean compact,LoopPoints loop) {
         bank.word(6,bank.size());
         var out = new TrackCompactor(bank, compact);
         List<Clip> clips=dacClips(project.clips());
         Map<String,Integer> sampleNotes=new HashMap<>();
         for(DacSample sample : project.samples()) sampleNotes.put(sample.id(),DacSample.FIRST_NOTE+sampleNotes.size());
         int cursor=0;
+        long jump=-1;
         for(Clip clip : clips) {
+            if(loop!=null && jump<0 && clip.startTick()>=loop.startTick()) {
+                rest(out,loop.startTick()-cursor); cursor=loop.startTick(); jump=out.mark();
+            }
             rest(out,clip.startTick()-cursor);
             Sequence source=sources.get(clip.sequenceId());
             var triggers=source.triggers().stream().sorted(Comparator.comparingInt(SampleTrigger::tick)).toList();
@@ -150,6 +168,12 @@ public final class ProjectCompiler {
                 if (tail > 0) dacUnits(out, triggers, sampleNotes, tail);
             }
             cursor=clip.startTick()+clip.lengthTicks();
+        }
+        if(loop!=null) {
+            if(jump<0) { rest(out,loop.startTick()-cursor); cursor=loop.startTick(); jump=out.mark(); }
+            rest(out,loop.endTick()-cursor);
+            out.finish(jump);
+            return;
         }
         rest(out,dacEndTick(project,sources,clips)-cursor);
         out.finish();
@@ -172,37 +196,84 @@ public final class ProjectCompiler {
 
     private static void lane(Bank bank,StudioProject project,String lane,int pointer,
                              Map<String,Sequence> sources,Map<String,List<NoteEvent>> notes,Map<String,Integer> voices,
-                             Map<String,Integer> psgEnvelopes,Map<String,Integer> modulationEnvelopes,boolean compact) {
+                             Map<String,Integer> psgEnvelopes,Map<String,Integer> modulationEnvelopes,boolean compact,
+                             LoopPoints loop,List<Clip> entry,java.util.Set<String> continuations) {
         bank.word(pointer,bank.size());
         var out = new TrackCompactor(bank, compact);
         List<Clip> clips=project.clips().stream().filter(c->c.lane().equals(lane)).sorted(Comparator.comparingInt(Clip::startTick)).toList();
         int cursor=0, version=project.formatVersion();
         var activeEffects=EnumSet.noneOf(NativeCommand.class);
+        long mark=-1;
+        int markTick=loop==null ? -1 : entry==null ? loop.startTick() : loop.rejoinTick(lane);
+        var loopEffects=loop==null ? EnumSet.noneOf(NativeCommand.class) : loopEffects(clips,sources);
         for(Clip clip : clips) {
-            rest(out,clip.startTick()-cursor);
-            Sequence source=sources.get(clip.sequenceId());
-            List<NoteEvent> sourceNotes = notes.get(source.id());
-            List<CommandEvent> commands=source.commands().stream().sorted(Comparator.comparingInt(CommandEvent::tick)).toList();
-            int cycle = source.lengthTicks();
-            int first = Math.min(clip.lengthTicks(), cycle);
-            boolean resetRepeats = version == 1 || source.repeatState().equals("RESET");
-            resetIteration(out,source,voices,version,psgEnvelopes,modulationEnvelopes,activeEffects);
-            toneUnits(out,source,sourceNotes,commands,first,version,voices,psgEnvelopes,modulationEnvelopes,activeEffects);
-
-            int remaining = clip.lengthTicks() - first;
-            int repeats = remaining / cycle;
-            out.repeat(repeats, () -> {
-                if (resetRepeats) resetIteration(out,source,voices,version,psgEnvelopes,modulationEnvelopes,activeEffects);
-                toneUnits(out,source,sourceNotes,commands,cycle,version,voices,psgEnvelopes,modulationEnvelopes,activeEffects);
-            });
-            int tail = remaining % cycle;
-            if (tail > 0) {
-                if (resetRepeats) resetIteration(out,source,voices,version,psgEnvelopes,modulationEnvelopes,activeEffects);
-                toneUnits(out,source,sourceNotes,commands,tail,version,voices,psgEnvelopes,modulationEnvelopes,activeEffects);
+            if(loop!=null && mark<0 && clip.startTick()>=markTick) {
+                rest(out,markTick-cursor); cursor=markTick;
+                mark=loopEntry(out,loopEffects,activeEffects);
             }
+            rest(out,clip.startTick()-cursor);
+            clip(out,clip,sources,notes,voices,psgEnvelopes,modulationEnvelopes,version,activeEffects,continuations.contains(clip.id()));
             cursor=clip.startTick()+clip.lengthTicks();
         }
-        out.finish();
+        if(loop==null) { out.finish(); return; }
+        if(mark<0) { rest(out,markTick-cursor); cursor=markTick; mark=loopEntry(out,loopEffects,activeEffects); }
+        rest(out,loop.endTick()-cursor);
+        if(entry==null) { out.finish(mark); return; }
+        // Fall through into a copy of the loop opening without its first-pass-only
+        // notes, then rejoin the main stream where the copy ends.
+        loopEntry(out,loopEffects,activeEffects);
+        cursor=loop.startTick();
+        for(Clip clip : entry) {
+            rest(out,clip.startTick()-cursor);
+            clip(out,clip,sources,notes,voices,psgEnvelopes,modulationEnvelopes,version,activeEffects,false);
+            cursor=clip.startTick()+clip.lengthTicks();
+        }
+        rest(out,markTick-cursor);
+        out.finish(mark);
+    }
+
+    private static void clip(TrackCompactor out,Clip clip,Map<String,Sequence> sources,Map<String,List<NoteEvent>> notes,
+                             Map<String,Integer> voices,Map<String,Integer> psgEnvelopes,Map<String,Integer> modulationEnvelopes,
+                             int version,EnumSet<NativeCommand> activeEffects,boolean continuation) {
+        Sequence source=sources.get(clip.sequenceId());
+        List<NoteEvent> sourceNotes = notes.get(source.id());
+        List<CommandEvent> commands=source.commands().stream().sorted(Comparator.comparingInt(CommandEvent::tick)).toList();
+        int cycle = source.lengthTicks();
+        int first = Math.min(clip.lengthTicks(), cycle);
+        boolean resetRepeats = version == 1 || source.repeatState().equals("RESET");
+        if (!continuation) resetIteration(out,source,voices,version,psgEnvelopes,modulationEnvelopes,activeEffects);
+        toneUnits(out,source,sourceNotes,commands,first,version,voices,psgEnvelopes,modulationEnvelopes,activeEffects);
+        int remaining = clip.lengthTicks() - first;
+        int repeats = remaining / cycle;
+        out.repeat(repeats, () -> {
+            if (resetRepeats) resetIteration(out,source,voices,version,psgEnvelopes,modulationEnvelopes,activeEffects);
+            toneUnits(out,source,sourceNotes,commands,cycle,version,voices,psgEnvelopes,modulationEnvelopes,activeEffects);
+        });
+        int tail = remaining % cycle;
+        if (tail > 0) {
+            if (resetRepeats) resetIteration(out,source,voices,version,psgEnvelopes,modulationEnvelopes,activeEffects);
+            toneUnits(out,source,sourceNotes,commands,tail,version,voices,psgEnvelopes,modulationEnvelopes,activeEffects);
+        }
+    }
+
+    /** Effects that a jump back to the loop start may carry in from the loop end. */
+    private static EnumSet<NativeCommand> loopEffects(List<Clip> clips,Map<String,Sequence> sources) {
+        var effects=EnumSet.noneOf(NativeCommand.class);
+        for(Clip clip : clips) for(CommandEvent event : sources.get(clip.sequenceId()).commands())
+            if(event.command()==NativeCommand.PSG_NOISE || event.command()==NativeCommand.FM_VOLUME_ENVELOPE) effects.add(event.command());
+        return effects;
+    }
+
+    /**
+     * Marks the loop start, then clears effects the loop end may leave on. The
+     * following clip, or the clip after a rest, restores the rest of its state.
+     */
+    private static long loopEntry(TrackCompactor out,EnumSet<NativeCommand> loopEffects,EnumSet<NativeCommand> activeEffects) {
+        long mark=out.mark();
+        if(loopEffects.contains(NativeCommand.PSG_NOISE)) { out.put(0xF3); out.put(0); }
+        if(loopEffects.contains(NativeCommand.FM_VOLUME_ENVELOPE)) { out.put(0xFF); out.put(0x06); out.put(0); out.put(0); }
+        activeEffects.removeAll(loopEffects);
+        return mark;
     }
 
     private static void resetIteration(TrackCompactor out,Sequence source,Map<String,Integer> voices,int version,

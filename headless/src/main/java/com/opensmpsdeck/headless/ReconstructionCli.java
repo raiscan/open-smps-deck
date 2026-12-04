@@ -598,12 +598,20 @@ final class ReconstructionCli {
                 : savedGains;
         var levels = ReconstructionSectionLevels.noteGains(sectionGains, articulated.notes());
         return new Assembly(matched, ordered, layout, playback,
-                (echoes, copies, bends, omitPolicy, bankPass) -> build.arrange(echoes, copies, bends, omitPolicy, bankPass,
-                        new S3kReconstruction.Performance(null, levels)),
+                (echoes, copies, bends, omitPolicy, bankPass) -> looped(build.arrange(echoes, copies, bends, omitPolicy, bankPass,
+                        new S3kReconstruction.Performance(null, levels)), settings, timeline, ordered),
                 (echoes, copies, bends, omitPolicy, bankPass, performance) -> build.arrange(echoes, copies, bends,
                         omitPolicy, bankPass, new S3kReconstruction.Performance(performance.soloPart(), levels)),
                 sectionGains, dynamics != null && dynamics.fitLevels() ? new java.util.TreeMap<>(drumGains) : Map.of(),
                 bankFit.size());
+    }
+
+    private static S3kReconstruction.Result looped(S3kReconstruction.Result result,
+                                                   ReconstructionArrangement.Configuration settings,
+                                                   ReconstructionTimeMap timeline,
+                                                   ReconstructionAllocation.Result allocation) {
+        if (settings == null || settings.loop() == null) return result;
+        return result.withProject(result.project().withLoop(settings.loop().ticks(timeline, allocation, result.layers())));
     }
 
     static com.google.gson.JsonObject renderPart(Path work, int part, Path output) throws IOException {

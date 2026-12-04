@@ -1343,7 +1343,8 @@ staged rebuilds and manifest replays. Omit any control you do not use.
                     "pitchTolerance": 0, "minOverlap": 0.6, "minLevelDb": 6}],
   "hats": "all",
   "drumDynamics": {"part": 0, "levels": true, "dropBelowDb": -15},
-  "sectionFit": [{"part": 3, "maxJumpDb": 3}]
+  "sectionFit": [{"part": 3, "maxJumpDb": 3}],
+  "loop": {"start": 35.955, "end": 125.04}
 }
 ```
 
@@ -1373,6 +1374,11 @@ staged rebuilds and manifest replays. Omit any control you do not use.
   and PSG hits in 2 dB increments between −10 and +2 dB relative to the
   existing class level. A DAC `drumGainOverrides` entry takes precedence.
   S1/S2 stock DAC samples retain their stock levels.
+- **Loop.** Give `start` and `end` in source seconds to make a game-style
+  loop. The assembled project plays to `end`, then every channel jumps back
+  to `start` and repeats. Music after `end` is left out. Place `end` the same
+  distance before a section downbeat as `start` is before its own downbeat,
+  so the jump keeps the phrase. Rebuild from `assemble` after a change.
 - **Section fit.** Map a stem for each listed tonal part. Assembly probes the
   built part across its lanes, including layers, and measures level error over
   active stem frames within effective sections. It limits fitted adjustments

@@ -103,12 +103,32 @@ final class S3kBinary {
         // the physical layout without expanding loops or executing untrusted bytes.
         BitSet starts = new BitSet(end - track.pointer);
         TreeSet<Integer> targets = new TreeSet<>();
+        var loopBodies = new ArrayList<int[]>();
         int position = track.pointer, lastBranchEnd = position;
         boolean timed = false, eventStart = true, inRoutine = false;
         boolean implicitDuration = false, controlFlow = false, hold = false;
         while (position < end) {
             int at = position, command = u8(data, position++);
             if (eventStart) starts.set(at - track.pointer);
+            if (command == 0xF6) {
+                // A song loop ends the main stream with a backward jump to an event start
+                // outside any counted-loop body.
+                if (inRoutine) fail("jump inside a subroutine at " + hex(at));
+                if (implicitDuration || !eventStart || !timed) fail("loop jump requires complete explicit-duration events at " + hex(at));
+                if (end - position < 2) fail("truncated jump operands at " + hex(at));
+                int target = le16(data, position);
+                if (target < track.pointer || target >= at || !starts.get(target - track.pointer)
+                        || loopBodies.stream().anyMatch(body -> target > body[0] && target < body[1]))
+                    fail("invalid loop jump target at " + hex(at));
+                position += 2;
+                controlFlow = true;
+                if (targets.isEmpty()) return;
+                inRoutine = true;
+                position = nextRoutine(targets, position);
+                timed = false;
+                eventStart = true;
+                continue;
+            }
             if (command == 0xF2 || command == 0xE3) {
                 if (inRoutine) fail("subroutine has a stop instead of a return at " + hex(at));
                 if (targets.isEmpty()) return;
@@ -134,6 +154,7 @@ final class S3kBinary {
                     if (u8(data, position) != 0 || u8(data, position + 1) < 2 || !timed
                             || target < lastBranchEnd || target >= at || !starts.get(target - track.pointer))
                         fail("invalid standalone counted loop at " + hex(at));
+                    loopBodies.add(new int[]{target, position + 4});
                     position += 4;
                 } else {
                     if (end - position < 2) fail("truncated call operands at " + hex(at));

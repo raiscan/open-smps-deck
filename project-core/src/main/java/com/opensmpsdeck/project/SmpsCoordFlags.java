@@ -8,6 +8,7 @@ public final class SmpsCoordFlags {
     public static final int SET_VOICE = 0xEF;
     public static final int MODULATION = 0xF0;
     public static final int STOP = 0xF2;
+    public static final int JUMP = 0xF6;
     public static final int MODULATION_ENVELOPE = 0xF4;
     public static final int PSG_INSTRUMENT = 0xF5;
     public static final int LOOP = 0xF7;

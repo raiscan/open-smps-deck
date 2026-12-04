@@ -83,7 +83,7 @@ class S3kRendererTest {
         bad = S3kDemo.song(); bad[19] = 1; assertInvalid(bad, "envelope");
         bad = S3kDemo.song(); bad[read16(bad, 6)] = (byte) 0x81; assertInvalid(bad, "DAC");
         bad = S3kDemo.song(); bad[0] = 0; bad[1] = 0; assertInvalid(bad, "voice");
-        bad = S3kDemo.song(); bad[read16(bad, 10)] = (byte) 0xF6; assertInvalid(bad, "unsupported");
+        bad = S3kDemo.song(); bad[read16(bad, 10)] = (byte) 0xF6; assertInvalid(bad, "loop jump");
         bad = S3kDemo.song(); bad[read16(bad, 10) + 1] = 1; assertInvalid(bad, "voice");
         bad = S3kDemo.song(); bad[read16(bad, 14) - 1] = (byte) 0xE1; assertInvalid(bad, "truncated");
         bad = S3kDemo.song(); bad[read16(bad, 14) - 1] = 1; assertInvalid(bad, "stop");

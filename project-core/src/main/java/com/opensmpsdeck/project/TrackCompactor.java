@@ -137,9 +137,28 @@ final class TrackCompactor {
         if (loopable) write(out, block, 0, block.size());
     }
 
-    void finish() {
+    /** Ends compaction at the current event boundary and returns its bank offset for a later jump. */
+    long mark() {
+        if (pending.size() != 0 || capture != null) throw new IllegalStateException("loop mark inside an event");
         flush(false);
-        out.put(SmpsCoordFlags.STOP);
+        return out.size();
+    }
+
+    void finish() {
+        finish(-1);
+    }
+
+    /** Ends the track with a stop, or with a jump to {@code loop} when it is a marked offset. */
+    void finish(long loop) {
+        flush(false);
+        if (loop < 0) out.put(SmpsCoordFlags.STOP);
+        else {
+            out.put(SmpsCoordFlags.JUMP);
+            long operand = out.size();
+            out.put(0);
+            out.put(0);
+            pointer(operand, loop);
+        }
         long base = out.size();
         for (Call call : calls) pointer(call.operand, base + call.offset);
         out.append(bodies);

@@ -43,6 +43,36 @@ final class ReconstructionArrangement {
 
     }
 
+    /** A game-style song loop in source seconds: play to {@code end}, then jump back to {@code start}. */
+    record Loop(double start, double end, @Nullable List<String> firstPassOnly) {
+        /**
+         * Loop ticks, with each first-pass-only note (and its layer copies) muted
+         * on the lane and gate where it was placed.
+         */
+        com.opensmpsdeck.project.LoopPoints ticks(ReconstructionTimeMap timeline,
+                                                  ReconstructionAllocation.Result allocation,
+                                                  List<ReconstructionLayers.Result> layers) {
+            int from = timeline.tick(timeline.project(start)), to = Math.max(from + 1, timeline.tick(timeline.project(end)));
+            var mutes = new ArrayList<com.opensmpsdeck.project.LoopPoints.Mute>();
+            if (firstPassOnly != null) {
+                var ids = new HashSet<>(firstPassOnly);
+                for (var entry : allocation.notes())
+                    if (ids.contains(entry.note().id()) && entry.lane() != null && !entry.lane().equals("DAC"))
+                        mute(mutes, entry.lane(), entry.startTick(), entry.endTick(), from, to);
+                for (var layer : layers)
+                    if (ids.contains(layer.noteId()) && layer.lane() != null && layer.startTick() != null && layer.endTick() != null)
+                        mute(mutes, layer.lane(), layer.startTick(), layer.endTick(), from, to);
+            }
+            return new com.opensmpsdeck.project.LoopPoints(from, to, mutes);
+        }
+
+        private static void mute(List<com.opensmpsdeck.project.LoopPoints.Mute> mutes, String lane, int start, int end,
+                                 int from, int to) {
+            int a = Math.max(start, from), b = Math.min(end, to);
+            if (a < b) mutes.add(new com.opensmpsdeck.project.LoopPoints.Mute(lane, a, b));
+        }
+    }
+
     record Drop(String reason, List<String> blockers) {}
     record Allocation(Map<String, PartChip> pins, Map<String, Drop> drops, Hats hats) {
         static final Allocation NONE = new Allocation(Map.of(), Map.of(), null);
@@ -51,7 +81,7 @@ final class ReconstructionArrangement {
     record Configuration(@Nullable List<PartChip> partChips, @Nullable List<Polyphony> polyphony,
                          @Nullable List<BassHarmonics> bassHarmonics, @Nullable Hats hats,
                          @Nullable ReconstructionDrumDynamics drumDynamics, @Nullable List<SectionFit> sectionFit,
-                         @Nullable Integer vocalRegisterShift) {
+                         @Nullable Integer vocalRegisterShift, @Nullable Loop loop) {
         Configuration {
             partChips = partChips == null ? List.of() : List.copyOf(partChips);
             polyphony = polyphony == null ? List.of() : List.copyOf(polyphony);
@@ -97,6 +127,11 @@ final class ReconstructionArrangement {
             if (drumDynamics != null) drumDynamics.validate(score);
             require(vocalRegisterShift == null || Math.abs((long) vocalRegisterShift) <= 48,
                     "arrangement.vocalRegisterShift", "expected -48 to 48 semitones");
+            if (loop != null) {
+                double duration = score.durationUs() / 1e6;
+                require(loop.start() >= 0 && loop.end() > loop.start() && loop.end() <= duration + 1e-6,
+                        "arrangement.loop", "expected 0 <= start < end <= the song length in source seconds");
+            }
             var sectionParts = new HashSet<Integer>();
             for (var rule : sectionFit) {
                 part(score, rule.part(), false);

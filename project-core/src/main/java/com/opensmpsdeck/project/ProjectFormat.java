@@ -59,6 +59,7 @@ public final class ProjectFormat {
             }
             var target = root.remove("target");
             var nativeTempo = root.remove("nativeTempo");
+            var loop = root.remove("loop");
             TargetGame game = target == null ? TargetGame.S3K : TargetGame.parse(string(target, "target"));
             JsonObject o = version==5 ? object(tree, "project", "formatVersion", "name", "mode", "ticksPerBeat", "voices", "envelopes", "samples", "nativeProgram")
                     : arrangement==4 ? object(tree, "project", "formatVersion", "name", "mode", "ticksPerBeat", "tempo", "voices", "sequences", "clips", "envelopes", "samples")
@@ -72,11 +73,29 @@ public final class ProjectFormat {
                     arrangement>=3?list(o,"envelopes",ProjectFormat::envelope):List.of(),
                     arrangement>=4?list(o,"samples",ProjectFormat::sample):List.of(),nativeProgram,references,notes,arrangement,groups,placements,
                     detached != null && detached.getAsBoolean(), retailSongOrigin(derivedFrom), game,
-                    nativeTempo == null ? null : integer(nativeTempo, "nativeTempo"));
+                    nativeTempo == null ? null : integer(nativeTempo, "nativeTempo"), loopPoints(loop));
             validate(project);
             return project;
         } catch (IOException | IllegalStateException e) {
             throw new IllegalArgumentException("Invalid project JSON: " + e.getMessage(), e);
+        }
+    }
+
+    private static LoopPoints loopPoints(JsonElement element) {
+        if (element == null) return null;
+        var o = reviewObject(element, "loop", Set.of("entryMutes"), "startTick", "endTick");
+        var mutes = optionalList(o.get("entryMutes"), "loop.entryMutes", entry -> {
+            JsonObject mute = object(entry, "loop.entryMutes", "lane", "startTick", "endTick");
+            try {
+                return new LoopPoints.Mute(string(mute, "lane"), integer(mute, "startTick"), integer(mute, "endTick"));
+            } catch (IllegalArgumentException failure) {
+                throw invalid("loop.entryMutes", failure.getMessage().replaceFirst("^loop\\.entryMutes: ", ""));
+            }
+        });
+        try {
+            return new LoopPoints(integer(o, "startTick"), integer(o, "endTick"), mutes);
+        } catch (IllegalArgumentException failure) {
+            throw invalid("loop", failure.getMessage().replaceFirst("^loop(\\.entryMutes)?: ", ""));
         }
     }
 
@@ -221,6 +240,21 @@ public final class ProjectFormat {
         if (!project.references().isEmpty()) o.add("references", REVIEW_GSON.toJsonTree(project.references()));
         if (!project.notes().isEmpty()) o.add("notes", REVIEW_GSON.toJsonTree(project.notes()));
         if (project.derivedFrom() != null) o.add("derivedFrom", REVIEW_GSON.toJsonTree(project.derivedFrom()));
+        if (project.loop() != null) {
+            JsonObject loop = new JsonObject();
+            loop.addProperty("startTick", project.loop().startTick());
+            loop.addProperty("endTick", project.loop().endTick());
+            if (!project.loop().entryMutes().isEmpty()) {
+                JsonArray mutes = new JsonArray();
+                for (var mute : project.loop().entryMutes()) {
+                    JsonObject x = new JsonObject();
+                    x.addProperty("lane", mute.lane()); x.addProperty("startTick", mute.startTick()); x.addProperty("endTick", mute.endTick());
+                    mutes.add(x);
+                }
+                loop.add("entryMutes", mutes);
+            }
+            o.add("loop", loop);
+        }
         String pretty = GSON.toJson(o) + "\n";
         // Keep existing canonical bytes for ordinary projects. Large documents
         // use the same schema and field order with insignificant whitespace removed.
@@ -273,6 +307,8 @@ public final class ProjectFormat {
                 throw invalid("nativeTempo", "requires a classic target arrangement with fallback tempo zero");
             range(project.nativeTempo(), project.target() == TargetGame.S1 ? 2 : 1, 255, "nativeTempo");
         }
+        if (project.loop() != null && nativeProgram != null)
+            throw invalid("loop", "native projects keep their own control flow");
         if ((project.formatVersion()==5) != (nativeProgram!=null))
             throw invalid("nativeProgram","required only in formatVersion 5");
         if (nativeProgram!=null) {
