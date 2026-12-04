@@ -25,14 +25,14 @@ import static com.opensmpsdeck.headless.rompatch.SongLayout.*;
  */
 public final class S3kJukebox {
     public static final String FRONTEND_RESOURCE = "/com/opensmpsdeck/headless/jukebox/frontend.bin";
-    public static final String FRONTEND_SHA256 = "c886376d4e6618399c5029354d2680af29c352940e2271a0af9e56a2b01f5d7a";
+    public static final String FRONTEND_SHA256 = "4c1bf2a3d854fb41da907924391f33c68635516a40d438210858996541a93a4f";
     public static final int MAX_SONGS = 99, TITLE_BYTES = 32;
     public static final String WARNING = "The jukebox ROM contains the sound driver and sound banks from your retail ROM. "
             + "Personal use only. Do not redistribute.";
 
     // Exporter contract (Jukebox/jukebox.asm in the pinned skdisasm fork).
     static final int MANIFEST = 0x10000, MANIFEST_SIZE = 0x8000, DRIVER_IMAGE = 0x18000, IMAGE_END = 0x1A000;
-    static final int CHECKSUM = 0x18E, ROM_END = 0x1A4, ENTRIES = 0x10, ENTRY_SIZE = 48, VERSION = 2;
+    static final int CHECKSUM = 0x18E, ROM_END = 0x1A4, ENTRIES = 0x10, ENTRY_SIZE = 48, VERSION = 3;
     static final int IMAGE_SIZE = 0x400000, NO_AUTOPLAY = 0xFFFF;
     // Banks the retail driver reads: SK music 1–2, DAC 1 and SFX; S3 music 3–5; S3 DAC 2–3.
     static final List<Span> RETAIL_SOUND = List.of(

@@ -372,9 +372,11 @@ java -jar "$deck_jar" rom-jukebox songs.jukebox.gen a.smps.json b.smps.json --au
 - Songs are listed in argument order, up to 99, using each project's name.
   When names repeat, the nearest folder that tells them apart is added.
   Up and Down select a song. A, C or Start plays it. B stops playback.
+  Left fades the song out with the driver's own fade, as the retail game
+  does: DAC and PSG stop at once and FM fades over about 4 seconds.
 - A playing song shows a scrolling note view with a legend of each
   channel's note. In the view, Up and Down play the previous or next song,
-  A or C replays, Start returns to the list and B stops.
+  A or C replays, Left fades out, Start returns to the list and B stops.
 - `--autoplay N` plays song N at boot (default `1`). `--autoplay none`
   waits on the list.
 - `--slot ID` selects the music ID the songs use (default `0x25`).

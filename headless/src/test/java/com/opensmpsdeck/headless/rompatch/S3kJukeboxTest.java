@@ -23,8 +23,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class S3kJukeboxTest {
     // A DAC track that rests for 4 ticks, then stops.
     private static final String PLAIN = "0000010001000a0000008004f2";
-    // A one-event note view: grid 6 frames, C4 on FM1 for 12 frames.
-    private static final byte[] SCORE = hex("0600" + "0AAB" + "0001" + "000C" + "0000000C" + "4C00" + "3C00");
+    // A one-event note view: 2 pixels per update, C4 on FM1 for 12 frames.
+    private static final byte[] SCORE = hex("0002" + "0000" + "0001" + "000C" + "0000000C" + "4C00" + "3C00");
 
     @Test void frontEndMatchesItsUpstreamPin() throws Exception {
         var lock = JsonParser.parseString(Files.readString(Path.of("../upstream/s3k-jukebox.lock.json"))).getAsJsonObject();

@@ -70,8 +70,11 @@ current note.
 
 `JukeboxScore` builds each song's score with the pinned sequencer, one driver
 update at a time, so every event carries the driver update that starts it.
-The exporter picks a step length from 4 to 16 updates that fits the song's
-onsets and quantises each note to its nearest step. Scores go into free space
+The view scrolls a whole number of pixels, 1 to 4, every driver update, so
+every frame moves the same distance and the scroll never judders. Each note
+sits at its exact update, with no quantising. The exporter picks the slowest
+speed that spreads the median gap between the song's onsets across 12
+pixels; an icon is 8 wide. Scores go into free space
 after every song is placed, so they never take a bank a song needs. A song
 whose score does not fit plays without a note view, with a warning.
 

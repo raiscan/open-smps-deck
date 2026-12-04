@@ -20,14 +20,17 @@ import java.util.TreeSet;
  * sequencer plays the song one driver update at a time, so each event's frame
  * is the driver update that starts it.
  *
- * <p>Layout, all big-endian: grid frames (8.8), scroll pixels per frame (8.8),
- * event count, last frame, then 8-byte events sorted by frame: frame.w,
+ * <p>Layout, all big-endian: scroll pixels per driver update (1 to 4), a
+ * reserved 0 word, event count, last frame, then 8-byte events sorted by
+ * frame: frame.w,
  * length.w, y.b, icon.b, pitch.b, channel.b. {@code y} is the icon's top row in
  * the 168-pixel note area. Bit 7 of {@code icon} marks a sharp.
  */
 public final class JukeboxScore {
     public static final int HEADER = 8, EVENT = 8, MAX_EVENTS = 32_000, MAX_FRAMES = 36_000;
-    public static final int STEP_PIXELS = 16, MIN_GRID = 4 << 8, MAX_GRID = 16 << 8;
+    public static final int MIN_SPEED = 1, MAX_SPEED = 4;
+    /** Pixels the median gap between onsets should span: an icon is 8 wide. */
+    static final double GAP_PIXELS = 12;
     // Channels, in legend order.
     public static final int FM1 = 0, PSG1 = 6, NOISE = 9, DAC = 10;
     // Icons in Jukebox/icons.bin.
@@ -39,10 +42,11 @@ public final class JukeboxScore {
 
     public record Event(int frame, int length, int y, int icon, int pitch, int channel) {}
 
-    public record Score(int grid, List<Event> events, int frames) {
+    /** {@code speed} is the scroll in whole pixels per driver update, so every frame moves the same distance. */
+    public record Score(int speed, List<Event> events, int frames) {
         public byte[] bytes() {
             var out = ByteBuffer.allocate(HEADER + EVENT * events.size());
-            out.putShort((short) grid).putShort((short) Math.round(STEP_PIXELS * 65536.0 / grid))
+            out.putShort((short) speed).putShort((short) 0)
                     .putShort((short) events.size()).putShort((short) Math.min(frames, 0xFFFF));
             for (var event : events) {
                 out.putShort((short) event.frame).putShort((short) Math.min(event.length, 0xFFFF))
@@ -70,30 +74,28 @@ public final class JukeboxScore {
         var events = new ArrayList<>(recorder.events);
         events.sort(Comparator.comparingInt(Event::frame).thenComparingInt(Event::channel));
         if (events.size() > MAX_EVENTS) events = new ArrayList<>(events.subList(0, MAX_EVENTS));
-        return new Score(grid(events), List.copyOf(events), recorder.frame);
+        return new Score(speed(events), List.copyOf(events), recorder.frame);
     }
 
     /**
-     * The longest step, from 4 to 16 frames in 1/16 frame increments, that keeps
-     * the mean onset within 0.6 frames of a step. One step is one 16-pixel column pair.
+     * Whole pixels per driver update, so the scroll never judders and each note
+     * sits at its exact time. The slowest speed that spreads the median gap
+     * between onsets across {@link #GAP_PIXELS}. The median ignores flams and
+     * near-simultaneous chords, which would push every song to the top speed.
      */
-    static int grid(List<Event> events) {
+    static int speed(List<Event> events) {
         var onsets = new TreeSet<Integer>();
         for (var event : events) onsets.add(event.frame);
-        if (onsets.size() < 2) return 6 << 8;
-        int best = 6 << 8;
-        double bestRatio = Double.MAX_VALUE;
-        for (int grid = MAX_GRID; grid >= MIN_GRID; grid -= 16) {
-            double step = grid / 256.0, error = 0;
-            for (int onset : onsets) error += Math.abs(onset - Math.round(onset / step) * step);
-            error /= onsets.size();
-            if (error <= 0.6) return grid;
-            if (error / step < bestRatio) {
-                bestRatio = error / step;
-                best = grid;
-            }
+        if (onsets.size() < 2) return 2;
+        var gaps = new ArrayList<Integer>();
+        Integer previous = null;
+        for (int onset : onsets) {
+            if (previous != null) gaps.add(onset - previous);
+            previous = onset;
         }
-        return best;
+        gaps.sort(null);
+        int gap = Math.max(1, gaps.get(gaps.size() / 2));
+        return Math.clamp((int) Math.ceil(GAP_PIXELS / gap), MIN_SPEED, MAX_SPEED);
     }
 
     /** Top row of a note icon in the note area. */

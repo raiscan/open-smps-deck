@@ -29,12 +29,20 @@ class JukeboxScoreTest {
         }
     }
 
-    @Test void gridIsTheLongestStepThatFitsTheOnsets() {
-        var onsets = IntStream.range(0, 40).mapToObj(i -> new Event(i * 6, 0, 0, 0, 0, DAC)).toList();
-        assertEquals(6 << 8, grid(onsets));
-        // A 6.5-frame step rounds onsets to whole frames.
-        var swung = IntStream.range(0, 40).mapToObj(i -> new Event((int) Math.round(i * 6.5), 0, 0, 0, 0, DAC)).toList();
-        assertEquals(6.5, grid(swung) / 256.0, 0.07);
+    @Test void speedIsAWholeNumberThatSpreadsTheShortGaps() {
+        assertEquals(2, speed(onsets(6.84)));     // 16ths at about 131 BPM: 13.7 px apart
+        assertEquals(3, speed(onsets(5)));
+        assertEquals(4, speed(onsets(2)));         // capped
+        assertEquals(1, speed(onsets(24)));
+        assertEquals(2, speed(List.of()));
+        // A few fast flams don't speed up a song whose common gap is wide.
+        var flams = new java.util.ArrayList<>(onsets(12));
+        flams.addAll(List.of(new Event(1, 0, 0, 0, 0, DAC), new Event(25, 0, 0, 0, 0, DAC)));
+        assertEquals(1, speed(flams));
+    }
+
+    private static List<Event> onsets(double gap) {
+        return IntStream.range(0, 40).mapToObj(i -> new Event((int) Math.round(i * gap), 0, 0, 0, 0, DAC)).toList();
     }
 
     @Test void drumsUseNamesThenStockFamilies() {
@@ -60,8 +68,9 @@ class JukeboxScoreTest {
         byte[] bytes = score.bytes();
         var buffer = ByteBuffer.wrap(bytes);
         assertEquals(HEADER + EVENT * score.events().size(), bytes.length);
-        assertEquals(score.grid(), buffer.getShort(0) & 0xFFFF);
-        assertEquals(Math.round(STEP_PIXELS * 65536.0 / score.grid()), buffer.getShort(2) & 0xFFFF);
+        assertEquals(score.speed(), buffer.getShort(0));
+        assertTrue(score.speed() >= MIN_SPEED && score.speed() <= MAX_SPEED);
+        assertEquals(0, buffer.getShort(2));
         assertEquals(score.events().size(), buffer.getShort(4));
         assertEquals(score.frames(), buffer.getShort(6));
         assertEquals(LANE_MID, bytes[HEADER + 4] & 0xFF);
