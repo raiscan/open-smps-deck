@@ -300,7 +300,8 @@ the whole entry stays in the journal and appears under `issues` for repair.
 
 FM, PSG and DAC assignments select a catalogue variant of the corresponding
 FM patch, volume envelope or sample kind. NOISE uses PSG3 with `fixed`,
-`closed-hat` or `cymbal` voicing. Tonal voices use FM or PSG. Drum voices use
+`closed-hat` or `cymbal` voicing, or with a retail noise voicing from the
+catalogue palette described under [Voice](#voice). Tonal voices use FM or PSG. Drum voices use
 DAC or NOISE. Allocation keeps the usual role preference within the requested
 type and records unavailable notes or incompatible exact-lane pins as
 reductions. A melody voice assigned to FM keeps ordinary FM1 overlap
@@ -621,7 +622,7 @@ protects its gate just like an exact pin. PSG tone and noise share PSG3.
 | --- | --- | --- |
 | `FM` | FM1–FM5. Authored bends and fast figures use FM. | Unsupported by reconstruction's drum voicing, which fits DAC samples or uses PSG noise. |
 | `PSG` | PSG1–PSG3 tone. Single attacks at MIDI 45 or higher. | Invalid. |
-| `NOISE` | PSG3 periodic noise clocked by tone 3. Single attacks whose pitch can be tuned within 50 cents. | PSG3 white noise clocked by tone 3. GM hats and cymbals use the short or long cymbal voicing. |
+| `NOISE` | PSG3 periodic noise clocked by tone 3. Single attacks whose pitch can be tuned within 50 cents. | PSG3 white noise clocked by tone 3. GM hats and cymbals use the short or long cymbal voicing, or an assigned retail palette voicing. |
 | `DAC` | Invalid. | DAC sample triggers. |
 
 Both PSG types are unavailable in FM-only mode. Authored bends require FM.
@@ -1450,6 +1451,31 @@ other cymbals use the broader upper-band fit. The fitted correction is saved
 in `drumGains`. The closed-hat voicing adds one hardware step (about 2 dB)
 to its base level, taking the audition's level change from +4 to +6 dB.
 Without enough stem evidence the substitute uses its base level.
+
+On S3K-rules targets, the catalogue's played `PSG_NOISE` variants form a
+palette of retail PSG3 voicings. Each keeps its song's stock volume
+envelope, tone-3 clock and gate. Variants that differ only in volume share
+one voicing, named after the most-used variant. Only the white tone-3 latch
+(`E7`) is offered. Many S3K hats transpose PSG3 past note 117 and read a
+zero period from the frequency table; the Sega PSG then clocks the noise at
+its fastest rate. A palette voicing plays this as pitch 117 detuned by −16.
+
+The palette is offered, not chosen automatically. For each hat or cymbal
+slot with a drum stem, the fit ranks the palette on the same stem distance
+and records the closest six in `evidence.noise.options` with their IDs,
+names and distances. The built-in voicings still make the automatic choice.
+To use a palette voicing, assign its ID to a drum voice with lane type
+`NOISE`:
+
+```sh
+java -jar "$jar" reconstruct voices song-work assign '{"id":"hat-retail","author":"agent","voiceId":"part-2-closed-hat","assignment":{"laneType":"NOISE","instrument":"variant-…"}}'
+```
+
+Any member variant ID resolves to its voicing. Assembly plays the hit at
+the voicing's native volume, scaled by the slot's drum gain, and gates it
+at the retail length, cut at the next PSG3 attack. Studio lists palette
+voicings with the other NOISE instruments, named by envelope, clock, gate
+and source songs.
 
 The fit renders the allocated phrases through the pinned S3K chips over up to
 eight excerpts spread across the song. It models the reference magnitude

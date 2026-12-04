@@ -5,6 +5,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import com.opensmpsdeck.project.TargetGame;
+import com.opensmpsdeck.project.TargetProfile;
+
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.channels.FileChannel;
@@ -41,12 +44,25 @@ public final class ReconstructionVoicePlan {
                            @Nullable Integer singletonAttacks, @Nullable Integer stackedAttacks,
                            @Nullable String attributedStem) {}
 
-    /** Instrument is a catalogue variant ID, or a named noise preset for NOISE. */
+    /** Noise presets that need no catalogue. */
+    static final List<String> NOISE_PRESETS = List.of("fixed", "closed-hat", "cymbal");
+
+    /**
+     * Instrument is a catalogue variant ID. For NOISE it is a noise preset or
+     * a retail PSG noise variant from the catalogue palette.
+     */
     public record Assignment(ReconstructionLaneType laneType, String instrument) {
         void validate(InstrumentCatalogue catalogue, String at) {
+            var scope = catalogue == null ? null : catalogue.scope();
+            validate(catalogue, TargetProfile.of(scope == null ? TargetGame.S3K : scope), at);
+        }
+
+        void validate(InstrumentCatalogue catalogue, TargetProfile profile, String at) {
             if (laneType == ReconstructionLaneType.NOISE) {
-                require(List.of("fixed", "closed-hat", "cymbal").contains(instrument), at,
-                        "expected fixed, closed-hat or cymbal");
+                require(NOISE_PRESETS.contains(instrument)
+                                || ReconstructionNoisePalette.find(catalogue, profile, instrument) != null, at,
+                        "expected fixed, closed-hat, cymbal or a played PSG noise variant from the catalogue"
+                                + (ReconstructionNoisePalette.supported(profile) ? "" : " (S3K rules only)"));
                 return;
             }
             ReconstructionVoicing.kind(catalogue, instrument, switch (laneType) {
@@ -474,9 +490,9 @@ public final class ReconstructionVoicePlan {
         require(type.isDrum() == (kind == Kind.drum), "assignment", "lane type must match voice kind");
         require(!score.inputs().fmOnly() || type != ReconstructionLaneType.PSG && type != ReconstructionLaneType.NOISE,
                 "assignment", "PSG and NOISE require the PSG chip");
-        if (type != ReconstructionLaneType.NOISE && catalogue == null)
+        if (catalogue == null && (type != ReconstructionLaneType.NOISE || !NOISE_PRESETS.contains(assignment.instrument)))
             catalogue = InstrumentCatalogue.openReconstruction(Path.of(score.inputs().catalogue()), score.inputs().targetGame());
-        assignment.validate(catalogue, "assignment.instrument");
+        assignment.validate(catalogue, TargetProfile.of(score.inputs().targetGame()), "assignment.instrument");
     }
 
     private Group add(String id, String name, Kind kind) {

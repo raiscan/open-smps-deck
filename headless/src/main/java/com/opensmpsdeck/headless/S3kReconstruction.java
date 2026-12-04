@@ -59,6 +59,12 @@ final class S3kReconstruction {
                   List<ReconstructionLayers.Result> layers, List<CopyWindow> lanePolicyCopies,
                   List<ReconstructionLanePolicies.Decision> policyDecisions,
                   ReconstructionPsgEnvelopes.Report psgEnvelopes) {
+        Result withProject(StudioProject project) {
+            return new Result(project, fmNotes, psgNotes, dacHits, echoNotes, reductions, bends, voicedGates,
+                    assignmentClipCost, arpeggioExtraNoteBytes, policyCoverage, layers, lanePolicyCopies,
+                    policyDecisions, psgEnvelopes);
+        }
+
         Result(StudioProject project, int fmNotes, int psgNotes, int dacHits, int echoNotes,
                List<Reduction> reductions, List<ReconstructionBendEncoding.Applied> bends, List<VoicedGate> voicedGates) {
             this(project, fmNotes, psgNotes, dacHits, echoNotes, reductions, bends, voicedGates, 0, null, List.of(), List.of(), List.of(), List.of(), null);
@@ -445,6 +451,7 @@ final class S3kReconstruction {
         var dac = new ArrayList<Event>();
         var noiseFallbacks = new ArrayList<ReconstructionAllocation.Entry>();
         var fallbackVoicings = new HashMap<String, ReconstructionDrums.NoiseFit>();
+        var retailNoise = new java.util.IdentityHashMap<Placement, ReconstructionNoisePalette.Voicing>();
         Map<String, Voice> voices = new LinkedHashMap<>();
         Map<String, DacSample> samples = new LinkedHashMap<>();
         Map<String, Envelope> envelopes = new LinkedHashMap<>();
@@ -468,6 +475,15 @@ final class S3kReconstruction {
             double sectionGain = performance.gains().getOrDefault(noteId, 1.0);
             var assignment = assignments.get(origin);
             if (entry.role() == ReconstructionRoles.Role.drums && lane.equals("PSG3")) {
+                var retail = assignment == null ? null
+                        : ReconstructionNoisePalette.find(catalogue, profile, assignment.instrument());
+                if (retail != null) {
+                    // The gate is set after every PSG3 hit is placed, so a long retail gate cannot cover the next hit.
+                    var placed = retailNoiseDrum(entry, retail, voice, envelopes, scopedDrumGains.get(entry.note().id()));
+                    psg.get(2).add(placed);
+                    retailNoise.put(placed, retail);
+                    continue;
+                }
                 boolean decaying = assignment == null ? ReconstructionCymbals.voiced(entry)
                         : !assignment.instrument().equals("fixed");
                 boolean closedHat = assignment == null ? ReconstructionCymbals.closedHat(note.pitch())
@@ -658,6 +674,7 @@ final class S3kReconstruction {
         boolean classicNoise = profile.envelopeGrammar() == TargetProfile.EnvelopeGrammar.HOLD_80
                 && (!noiseFallbacks.isEmpty() || psg.get(2).stream().anyMatch(p -> noiseKind(p) != PsgMode.TONE));
         if (classicNoise) reserveNoiseLane(psg.get(2), candidates, gates, reductions);
+        gateRetailNoise(psg.get(2), retailNoise, gates, frames, profile);
         placeDacNoiseFallbacks(noiseFallbacks, fallbackVoicings, psg.get(2), parts, psg3, envelopes, hatClock, gates, reductions, frames, profile, catalogue);
         var tonePsg = classicNoise ? psg.subList(0, 2) : psg;
         int fmNotes = fm.stream().mapToInt(List::size).sum();
@@ -1409,6 +1426,41 @@ final class S3kReconstruction {
             placed.hatClock = hatClock;
         }
         return placed;
+    }
+
+    /** One PSG3 hit with a retail song's stock envelope, tone-3 clock and volume. */
+    private static Placement retailNoiseDrum(ReconstructionAllocation.Entry entry, ReconstructionNoisePalette.Voicing retail,
+                                             ReconstructionVoicing.Lane voice, Map<String, Envelope> envelopes, Double gain) {
+        var note = entry.note().midi();
+        var pitched = new MidiScore.Note(note.partId(), retail.pitch(), note.velocity(), note.startUs(), note.endUs());
+        var envelope = retail.envelope();
+        envelopes.putIfAbsent(envelope.id(), envelope);
+        int volume = retail.volume();
+        if (gain != null || voice != null)
+            volume = psgDrumVolume(volume, gain == null ? voice.drumGain(note.pitch()) : gain);
+        var placed = new Placement(new Event(pitched, entry.startTick(), entry.endTick(), 0, envelope.id(), volume));
+        placed.noteId = entry.note().id();
+        placed.cymbalNoise = true;
+        placed.detune = retail.detune();
+        placed.assignedInstrument = true;
+        return placed;
+    }
+
+    /** Gives each retail noise hit its song's gate, cut at the next PSG3 attack. */
+    private static void gateRetailNoise(List<Placement> lane, Map<Placement, ReconstructionNoisePalette.Voicing> retail,
+                                        List<VoicedGate> gates, int frames, TargetProfile profile) {
+        if (retail.isEmpty()) return;
+        var ordered = lane.stream().sorted(Comparator.comparingInt(placed -> placed.event.start())).toList();
+        for (int i = 0; i < ordered.size(); i++) {
+            var placed = ordered.get(i);
+            var voicing = retail.get(placed);
+            if (voicing == null) continue;
+            int start = placed.event.start();
+            int next = i + 1 < ordered.size() ? ordered.get(i + 1).event.start() : frames;
+            placed.end = Math.max(start + 1, Math.min(next,
+                    start + ReconstructionNoisePalette.gateTicks(voicing, start, profile)));
+            gates.add(new VoicedGate(placed.noteId, "PSG3", placed.event.note().pitch(), start, placed.end));
+        }
     }
 
     private static void placeDacNoiseFallbacks(List<ReconstructionAllocation.Entry> fallbacks,

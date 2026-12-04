@@ -79,12 +79,21 @@ final class ReconstructionDrums {
                     @Nullable List<Exclusion> exclusions,
                     @Nullable String fallbackLane, @Nullable NoiseFit noise, @Nullable VoteEvidence stockVote) {}
     /** The native PSG3 cymbal voicing scored with the DAC stem distance. */
-    record NoiseFit(String voicing, double distance, Features features) {
+    record NoiseFit(String voicing, double distance, Features features, @Nullable List<NoiseOption> options) {
+        NoiseFit(String voicing, double distance, Features features) { this(voicing, distance, features, null); }
+
+        NoiseFit withOptions(List<NoiseOption> ranked) {
+            return new NoiseFit(voicing, distance, features, ranked.isEmpty() ? null : List.copyOf(ranked));
+        }
+
         /** The short closed-hat envelope, rather than the longer open envelope. */
         boolean closed() { return "closed-hat".equals(voicing); }
         /** The hat's dual noise clock: a 14 kHz attack before the 7 kHz decay. */
         boolean dualClock() { return !"cymbal".equals(voicing); }
     }
+    /** A retail PSG3 noise voicing from the catalogue palette, ranked on the same stem distance. */
+    record NoiseOption(String id, String name, double distance) {}
+    private static final int NOISE_OPTIONS = 6;
     record Selection(@Nullable String variantId, int rate, @Nullable DacSample slice, Evidence evidence) {}
 
     private record Clip(Hit hit, float[] samples, Features features, AudioFingerprint fingerprint, double isolation) {}
@@ -198,7 +207,8 @@ final class ReconstructionDrums {
             }
         }
         if (!timeline.warped()) {
-            analyze(classes, clockNotes, drumParts, mix, stems, mixProbes, stemProbes, families, labels, matched, profile, options.stockDrums(), !options.fmOnly(), mixHatFits, kitVotes);
+            analyze(classes, clockNotes, drumParts, mix, stems, mixProbes, stemProbes, families, labels, matched, profile, options.stockDrums(), !options.fmOnly(), mixHatFits, kitVotes,
+                    ReconstructionNoisePalette.of(catalogue, profile));
         } else {
             Path scratch = Files.createTempDirectory("drum-reference-");
             var files = new ArrayList<Path>();
@@ -218,7 +228,8 @@ final class ReconstructionDrums {
                     }
                     warpedStems.put(part, warped);
                 }
-                analyze(classes, clockNotes, drumParts, warpedMix, warpedStems, mixProbes, stemProbes, families, labels, matched, profile, options.stockDrums(), !options.fmOnly(), mixHatFits, kitVotes);
+                analyze(classes, clockNotes, drumParts, warpedMix, warpedStems, mixProbes, stemProbes, families, labels, matched, profile, options.stockDrums(), !options.fmOnly(), mixHatFits, kitVotes,
+                    ReconstructionNoisePalette.of(catalogue, profile));
             } finally {
                 for (Path file : files) Files.deleteIfExists(file);
                 Files.deleteIfExists(scratch);
@@ -248,7 +259,8 @@ final class ReconstructionDrums {
             List<Rated> mixProbes, List<Rated> stemProbes, Map<String, DacFamily> families,
             Map<String, DrumClass> labels, Map<ReconstructionVoices.Key, Fit> matched, TargetProfile profile, boolean stock,
             boolean allowNoise, Set<ReconstructionVoices.Key> mixHatFits,
-            Map<Integer, InstrumentCatalogue.Match> kitVotes) throws IOException {
+            Map<Integer, InstrumentCatalogue.Match> kitVotes,
+            List<ReconstructionNoisePalette.Voicing> palette) throws IOException {
         for (var entry : classes.entrySet()) {
             var key = entry.getKey();
             Path stem = mixHatFits.contains(key) ? null : stems.get(key.partId());
@@ -267,7 +279,7 @@ final class ReconstructionDrums {
             var ranked = rank(hits, allowed, families, labels, pitch, stem != null);
             DacSample sample = stem == null || hits.isEmpty() || stock ? null : slice(hits.getFirst().samples(), key, profile);
             NoiseFit noise = allowNoise && stem != null && !hits.isEmpty() && ReconstructionCymbals.eligible(pitch)
-                    ? noiseCandidate(hits, pitch, profile) : null;
+                    ? noiseCandidate(hits, pitch, profile, palette) : null;
             var vote = kitVotes.get(pitch);
             Candidate retrieved = null;
             if (vote != null && !hits.isEmpty()) {
@@ -457,31 +469,60 @@ final class ReconstructionDrums {
      * candidate: the short dual-clock closed hat, the longer dual-clock open
      * hat, or the 7 kHz cymbal. Any voicing may serve any hat or cymbal.
      */
-    private static NoiseFit noiseCandidate(List<Clip> clips, int pitch, TargetProfile target) {
+    private static NoiseFit noiseCandidate(List<Clip> clips, int pitch, TargetProfile target,
+                                           List<ReconstructionNoisePalette.Voicing> palette) {
         NoiseFit best = null;
         for (var voicing : List.of("closed-hat", "open-hat", "cymbal")) {
             boolean closed = voicing.equals("closed-hat");
             float[] rendered = ReconstructionCymbals.renderHit(closed, !voicing.equals("cymbal"), target);
             if (rendered == null) return null;
-            float[] audio = resample(rendered, 48_000, ANALYSIS_RATE);
-            try {
-                var fingerprint = AudioFingerprint.extract(audio, ANALYSIS_RATE);
-                var filtered = new HashMap<Integer, AudioFingerprint>();
-                int cutoff = cutoff(pitch);
-                if (cutoff > 0) {
-                    float[] band = audio.clone();
-                    highPass(band, cutoff);
-                    filtered.put(cutoff, AudioFingerprint.extract(band, ANALYSIS_RATE));
-                }
-                var probe = new Rated("psg3-" + voicing, null, voicing, 0, features(fingerprint, audio), fingerprint,
-                        filtered, null, null);
-                var fit = new NoiseFit(voicing, distance(clips, probe, pitch, true), probe.features());
-                if (best == null || fit.distance() < best.distance()) best = fit;
-            } catch (IllegalArgumentException invalid) {
-                if (!"Fingerprint audio is silent".equals(invalid.getMessage())) throw invalid;
-            }
+            var probe = noiseProbe("psg3-" + voicing, voicing, rendered, pitch);
+            if (probe == null) continue;
+            var fit = new NoiseFit(voicing, distance(clips, probe, pitch, true), probe.features());
+            if (best == null || fit.distance() < best.distance()) best = fit;
         }
-        return best;
+        if (best == null || palette.isEmpty()) return best;
+        // Retail voicings are offered as ranked options. The automatic choice stays with the built-ins.
+        var options = new ArrayList<NoiseOption>();
+        for (var voicing : palette) {
+            var probe = noiseProbe("psg3-" + voicing.id(), voicing.name(),
+                    ReconstructionNoisePalette.renderHit(voicing, target), pitch);
+            if (probe != null) options.add(new NoiseOption(voicing.id(), voicing.name(), distance(clips, probe, pitch, true)));
+        }
+        options.sort(Comparator.comparingDouble(NoiseOption::distance).thenComparing(NoiseOption::id));
+        return best.withOptions(options.subList(0, Math.min(NOISE_OPTIONS, options.size())));
+    }
+
+    /**
+     * Ranks the built-in and retail PSG3 voicings against one drum class's
+     * stem hits, for slots that reach PSG3 without the DAC fit. Null without
+     * at least one clean hit.
+     */
+    static NoiseFit rankNoise(Path stem, List<MidiScore.Note> hits, List<MidiScore.Note> context, int pitch,
+                              TargetProfile profile, InstrumentCatalogue catalogue) throws IOException {
+        var clips = cleanHits(stem, hits, context, pitch, true);
+        var isolated = clips.stream().filter(clip -> clip.hit().overlaps() == 0).toList();
+        if (isolated.size() >= 2) clips = isolated;
+        if (clips.isEmpty()) return null;
+        return noiseCandidate(clips, pitch, profile, ReconstructionNoisePalette.of(catalogue, profile));
+    }
+
+    private static Rated noiseProbe(String id, String name, float[] rendered, int pitch) {
+        float[] audio = resample(rendered, 48_000, ANALYSIS_RATE);
+        try {
+            var fingerprint = AudioFingerprint.extract(audio, ANALYSIS_RATE);
+            var filtered = new HashMap<Integer, AudioFingerprint>();
+            int cutoff = cutoff(pitch);
+            if (cutoff > 0) {
+                float[] band = audio.clone();
+                highPass(band, cutoff);
+                filtered.put(cutoff, AudioFingerprint.extract(band, ANALYSIS_RATE));
+            }
+            return new Rated(id, null, name, 0, features(fingerprint, audio), fingerprint, filtered, null, null);
+        } catch (IllegalArgumentException invalid) {
+            if (!"Fingerprint audio is silent".equals(invalid.getMessage())) throw invalid;
+            return null;
+        }
     }
 
     private static Rated probe(String id, String variant, String name, int rate, float[] pcm, Set<Integer> filters,

@@ -370,6 +370,9 @@ public final class InstrumentCatalogue {
         return levels;
     }
 
+    /** The target this view was opened for, or null for an unscoped index. */
+    TargetGame scope() { return scope; }
+
     public List<Asset> assets() { return index.assets(); }
     public List<Variant> variants() { return index.variants(); }
     public List<Issue> issues() { return index.issues(); }

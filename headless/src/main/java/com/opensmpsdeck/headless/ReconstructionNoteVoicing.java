@@ -112,7 +112,7 @@ final class ReconstructionNoteVoicing {
             String issue = null;
             try {
                 require(envelope == null || score.profile().game().s3kRules(), edit.id(), "vibratoEnvelope requires the S3K target");
-                if (instrument != null) instrument.validate(catalogue, edit.id());
+                if (instrument != null) instrument.validate(catalogue, score.profile(), edit.id());
                 for (String id : edit.noteIds()) {
                     var entry = entries.get(id);
                     String reason = entry == null ? "note has no current allocation"

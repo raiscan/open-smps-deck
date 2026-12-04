@@ -52,6 +52,8 @@ public final class ReconstructionEditing {
                 new Instrument(ReconstructionLaneType.NOISE, "fixed", "Fixed white noise"),
                 new Instrument(ReconstructionLaneType.NOISE, "closed-hat", "Closed hi-hat"),
                 new Instrument(ReconstructionLaneType.NOISE, "cymbal", "Decaying cymbal")));
+        for (var noise : ReconstructionNoisePalette.of(catalogue, score.profile()))
+            options.add(new Instrument(ReconstructionLaneType.NOISE, noise.id(), noise.name()));
         if (catalogue != null) for (var variant : catalogue.variants()) {
             var type = switch (catalogue.asset(variant.assetId()).kind()) {
                 case FM_VOICE -> ReconstructionLaneType.FM;
@@ -172,7 +174,7 @@ public final class ReconstructionEditing {
         var assignments = new HashMap<String, ReconstructionVoicePlan.Assignment>();
         if (candidate != null) {
             var candidateAssignment = new ReconstructionVoicePlan.Assignment(candidate.type(), candidate.id());
-            candidateAssignment.validate(catalogue, "Audition");
+            candidateAssignment.validate(catalogue, score.profile(), "Audition");
             for (var entry : selected) {
                 require(candidate.type().accepts(entry),
                         "Audition", "apply a compatible lane type before auditioning " + candidate.type());
