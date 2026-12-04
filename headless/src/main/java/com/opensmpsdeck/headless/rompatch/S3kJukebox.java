@@ -30,7 +30,7 @@ public final class S3kJukebox {
     public static final String WARNING = "The jukebox ROM contains the sound driver and sound banks from your retail ROM. "
             + "Personal use only. Do not redistribute.";
 
-    // Exporter contract (Jukebox/jukebox.asm in the pinned skdisasm fork).
+    // Exporter contract (Jukebox/jukebox.asm in the pinned OpenSMPS-Jukebox revision).
     static final int MANIFEST = 0x10000, MANIFEST_SIZE = 0x8000, DRIVER_IMAGE = 0x18000, IMAGE_END = 0x1A000;
     static final int CHECKSUM = 0x18E, ROM_END = 0x1A4, ENTRIES = 0x10, ENTRY_SIZE = 48, VERSION = 3;
     static final int IMAGE_SIZE = 0x400000, NO_AUTOPLAY = 0xFFFF;

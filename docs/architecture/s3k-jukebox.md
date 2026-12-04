@@ -9,8 +9,8 @@ only. Do not redistribute.**
 
 ## Sources
 
-- **Front end.** Original 68k code in the `jukebox` branch of the
-  [skdisasm fork](https://github.com/raiscan/skdisasm/tree/jukebox/Jukebox),
+- **Front end.** Original 68k code in
+  [raiscan/OpenSMPS-Jukebox](https://github.com/raiscan/OpenSMPS-Jukebox),
   built with `lua buildJukebox.lua`. It contains no retail code or data.
   OpenSMPSDeck ships the built binary as a resource and checks it against
   the SHA-256 in [`upstream/s3k-jukebox.lock.json`](../../upstream/s3k-jukebox.lock.json).
@@ -88,6 +88,6 @@ match what you hear. The score covers the first pass of the song; with
 Songs with the same project name gain the nearest folder that tells them
 apart, as in `ouse - neon`.
 
-The fork's
-[README](https://github.com/raiscan/skdisasm/blob/jukebox/Jukebox/README.md)
+The front end's
+[README](https://github.com/raiscan/OpenSMPS-Jukebox/blob/main/Jukebox/README.md)
 documents the manifest format.

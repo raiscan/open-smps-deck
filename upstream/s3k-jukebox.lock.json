@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "repository": "https://github.com/raiscan/skdisasm.git",
-  "branch": "jukebox",
-  "revision": "5dd9bbb954cb2c922289fb2e5ff8a88d0d112460",
+  "repository": "https://github.com/raiscan/OpenSMPS-Jukebox.git",
+  "branch": "main",
+  "revision": "50ba32bdc635280d9463a7f7707a85180cd860c9",
   "build": "lua buildJukebox.lua",
   "output": "Jukebox/jukebox.bin",
   "resource": "headless/src/main/resources/com/opensmpsdeck/headless/jukebox/frontend.bin",
