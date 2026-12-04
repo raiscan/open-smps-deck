@@ -58,7 +58,7 @@ final class Placement {
                 placed.add(new Piece(piece, destination));
                 destination += piece.size();
             }
-        } else if (!fit(sorted, gaps.toArray(Span[]::new), placed)) {
+        } else if (!fit(sorted, gaps.toArray(Span[]::new), placed, new int[]{FIT_BUDGET})) {
             return null;
         }
         for (var piece : placed) reserve(piece.romOffset, piece.source.size());
@@ -88,7 +88,11 @@ final class Placement {
         return spans.stream().mapToInt(Span::size).sum();
     }
 
-    private static boolean fit(List<Span> pieces, Span[] gaps, List<Piece> result) {
+    /** Backtracking steps per bank; a fragmented bank that needs more is skipped for the next one. */
+    private static final int FIT_BUDGET = 100_000;
+
+    private static boolean fit(List<Span> pieces, Span[] gaps, List<Piece> result, int[] budget) {
+        if (--budget[0] < 0) return false;
         int index = result.size();
         if (index == pieces.size()) return true;
         var piece = pieces.get(index);
@@ -103,7 +107,8 @@ final class Placement {
             lastSize = gap.size();
             result.add(new Piece(piece, gap.start()));
             gaps[i] = new Span(gap.start() + piece.size(), gap.end());
-            if (fit(pieces, gaps, result)) return true;
+            if (fit(pieces, gaps, result, budget)) return true;
+            if (budget[0] < 0) return false;
             result.removeLast();
             gaps[i] = gap;
         }
