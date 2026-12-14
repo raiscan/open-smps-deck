@@ -349,7 +349,7 @@ final class McpTools {
                     field("maxDecayDb", "number", "Maximum held-note decay in dB").optional(),
                     field("offset", "integer", "Page start").optional(),
                     field("limit", "integer", "Page size").optional()),
-            tool("catalog_match_fm", "Rank raw FM patches by harmonics and dynamics across isolated notes in a WAV.",
+            tool("catalog_match_fm", "Rank FM patches across isolated WAV notes and compare a two-patch assignment when it improves the fit.",
                     (args, progress) -> matchFm(args), CATALOGUE, path("wav", "Reference mix or stem WAV"),
                     field("notes", "string", "1–8 comma-separated MIDI@start+duration notes in seconds (0.05–1.5 s each)"),
                     field("volume", "integer", "FM track volume, 0–127 (default 127)").optional(),

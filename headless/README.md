@@ -76,8 +76,8 @@ for formats and Studio deployment. MCP `catalog_search`,
 ### Compare FM patches across a phrase
 
 Use `catalog match-fm` for a part whose pitch is already known. Pick
-one to eight isolated notes of the same instrument in the source WAV,
-including low and high notes where possible. Each `MIDI@START+DURATION`
+one to eight isolated notes from the line in the source WAV. Include
+the same pitch played both ways if you hear a change of colour. Each `MIDI@START+DURATION`
 entry gives the pitch, start in seconds and length in seconds (0.05–1.5).
 Avoid bends and overlapping notes in these windows. A pitch one octave
 above a quiet fundamental can be its second harmonic.
@@ -91,6 +91,19 @@ Lower `distance` means a closer match across the selected notes.
 Use `--limit` to change the shortlist size (default five) and
 `--role` or `--source` to narrow the candidates. MCP `catalog_match_fm`
 takes `catalogue`, `wav`, `notes` and the same optional fields.
+
+When a pair of patches fits better than any single patch, the report
+includes `twoVoices`. Its `assignments` follow the input notes in order.
+Each gives the chosen variant, its `distance` on that note and the
+second patch's `otherDistance`. The pair's `improvement` is the decrease
+in mean distance from the best single patch. The comparison uses all
+eligible patches even with `--limit 1` and reuses the same chip renders.
+One note, one eligible patch or a tie leaves the field absent.
+
+Use the result to choose passages for listening. A small advantage can
+come from different registers, stem leakage or articulation. Check for
+the same change in the next phrase before assigning the patches. A pair
+can alternate on one FM lane without spending a second channel.
 
 Audition promising patches in the arrangement. A catalogue audition
 can include extra commands from the original recipe. The comparison and

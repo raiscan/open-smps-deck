@@ -68,6 +68,7 @@ class CatalogueCliTest {
         assertEquals(0, best.get("distance").getAsDouble(), 1e-8);
         assertEquals(3, best.getAsJsonArray("sounds").size());
         assertEquals(profile.get("reference"), best.get("sounds"));
+        assertFalse(profile.has("twoVoices"), "One exact patch needs no split");
         assertEquals(127, profile.get("volume").getAsInt());
         var quiet = json("match-fm", index.toString(), wav.toString(), "--notes", notes, "--volume", "96");
         assertEquals(96, quiet.get("volume").getAsInt());
@@ -88,6 +89,43 @@ class CatalogueCliTest {
         for (String invalid : List.of("", "69+0@0.1", "69@0+NaN", "69@0+0.01", "69@1+1", "200@0+1",
                 "69@0.1+0.1,".repeat(8) + "69@0.1+0.1"))
             assertNotEquals(0, run("match-fm", index.toString(), wav.toString(), "--notes", invalid).code(), invalid);
+    }
+
+    @Test void identifiesAlternatingPatchesEvenOutsideTheSingleVoiceShortlist() throws Exception {
+        var builder = new InstrumentCatalogue.Builder();
+        var kind = InstrumentCatalogue.Kind.FM_VOICE;
+        var recipe = InstrumentCatalogue.Recipe.plain();
+        var patch = DemoProject.create().voices().getFirst();
+        byte[] bytes = new byte[25];
+        for (int i = 0; i < bytes.length; i++) bytes[i] = patch.bytes().get(i).byteValue();
+        var first = builder.variant(builder.asset(kind, "Call", bytes), "Call", recipe, null);
+        bytes[0] ^= 7;
+        bytes[4] = 2;
+        var second = builder.variant(builder.asset(kind, "Answer", bytes), "Answer", recipe, null);
+        var catalogue = builder.build();
+        var index = directory.resolve("colours.json");
+        var wav = directory.resolve("alternating.wav");
+        catalogue.save(index);
+        var variants = List.of(first, second, first, second, second, first, first, second);
+        WaveFile.write(wav, 120, sink -> {
+            for (var id : variants)
+                TargetPlayback.prepare(CataloguePlayback.matchProbe(catalogue, id, 67, 16, true)).render(15, sink);
+        });
+        var report = json("match-fm", index.toString(), wav.toString(), "--limit", "1", "--notes",
+                "67@0+0.25,67@0.25+0.25,67@0.5+0.25,67@0.75+0.25,67@1+0.25,67@1.25+0.25,67@1.5+0.25,67@1.75+0.25");
+        assertEquals(1, report.getAsJsonArray("matches").size());
+        var single = report.getAsJsonArray("matches").get(0).getAsJsonObject().get("distance").getAsDouble();
+        assertTrue(single > 0);
+        var pair = report.getAsJsonObject("twoVoices");
+        assertEquals(0, pair.get("distance").getAsDouble(), 1e-8);
+        assertEquals(single, pair.get("improvement").getAsDouble(), 1e-8);
+        var choices = pair.getAsJsonArray("assignments").asList().stream().map(v -> v.getAsJsonObject()).toList();
+        assertEquals(variants, choices.stream().map(choice -> choice.get("variantId").getAsString()).toList());
+        for (var choice : choices) {
+            assertEquals(0, choice.get("distance").getAsDouble(), 1e-8);
+            assertTrue(choice.get("otherDistance").getAsDouble() > 0);
+        }
+        assertFalse(json("match-fm", index.toString(), wav.toString(), "--notes", "67@0+0.25").has("twoVoices"));
     }
 
     @Test void indexesValidatedRipsAndRunsVersionedSearchShowAuditionAndApply() throws Exception {

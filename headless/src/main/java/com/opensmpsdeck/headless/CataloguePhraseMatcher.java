@@ -25,8 +25,10 @@ final class CataloguePhraseMatcher {
     }
     record Sound(double rmsDb, double attackDb, double endDb, double harmonicShare, List<Double> harmonicsDb) {}
     record Candidate(String variantId, String assetId, String name, boolean stock, double distance, List<Sound> sounds) {}
+    record Assignment(String variantId, String assetId, String name, boolean stock, double distance, double otherDistance) {}
+    record TwoVoices(double distance, double improvement, List<Assignment> assignments) {}
     record Report(int formatVersion, String target, int volume, List<Note> notes, List<Sound> reference,
-                  int compared, List<Candidate> matches) {}
+                  int compared, List<Candidate> matches, TwoVoices twoVoices) {}
 
     private final LeadEffectMatcher.Spectrum fft = new LeadEffectMatcher.Spectrum(FFT);
 
@@ -49,7 +51,7 @@ final class CataloguePhraseMatcher {
                     || !(note.duration() >= .05 && note.duration() <= 1.5))
                 throw new IllegalArgumentException("Expected MIDI " + range.low() + "–" + range.high()
                         + ", nonnegative start and 0.05–1.5 seconds per note");
-            if (notes.size() == 8) throw new IllegalArgumentException("Choose up to 8 notes from one instrument");
+            if (notes.size() == 8) throw new IllegalArgumentException("Choose up to 8 isolated notes");
             notes.add(note);
         }
         return List.copyOf(notes);
@@ -105,7 +107,52 @@ final class CataloguePhraseMatcher {
                     catalogue.origin(row.asset(), target) != null, loss / notes.size(), sounds));
         }
         candidates.sort(Comparator.comparingDouble(Candidate::distance).thenComparing(Candidate::variantId));
-        return new Report(1, target.id(), volume, notes, reference, candidates.size(), candidates.stream().limit(limit).toList());
+        return new Report(1, target.id(), volume, notes, reference, candidates.size(),
+                candidates.stream().limit(limit).toList(), comparePair(reference, candidates));
+    }
+
+    // A good compromise across the whole phrase can hide both sides of a call and response.
+    // Keep the best patch for each subset of the notes, then test complementary subsets.
+    // At most eight notes means only 255 nonempty subsets, regardless of catalogue size.
+    private static TwoVoices comparePair(List<Sound> reference, List<Candidate> candidates) {
+        int count = reference.size();
+        if (count < 2 || candidates.size() < 2) return null;
+        int all = (1 << count) - 1;
+        var winner = new Candidate[all + 1];
+        var best = new double[all + 1];
+        var costs = new double[count];
+        var sums = new double[all + 1];
+        for (var candidate : candidates) {
+            for (int i = 0; i < count; i++) costs[i] = distance(reference.get(i), candidate.sounds().get(i));
+            for (int mask = 1; mask <= all; mask++) {
+                sums[mask] = sums[mask & (mask - 1)] + costs[Integer.numberOfTrailingZeros(mask)];
+                if (winner[mask] == null || sums[mask] < best[mask]) {
+                    winner[mask] = candidate;
+                    best[mask] = sums[mask];
+                }
+            }
+        }
+        int split = 0;
+        double minimum = best[all];
+        // Keep the first note in the first group so each partition is visited once.
+        for (int mask = 1; mask < all; mask += 2) {
+            double loss = best[mask] + best[all ^ mask];
+            if (loss < minimum - 1e-9) {
+                minimum = loss;
+                split = mask;
+            }
+        }
+        if (split == 0) return null;
+        var result = new ArrayList<Assignment>();
+        for (int i = 0; i < count; i++) {
+            int group = (split & (1 << i)) != 0 ? split : all ^ split;
+            var selected = winner[group];
+            var other = winner[all ^ group];
+            result.add(new Assignment(selected.variantId(), selected.assetId(), selected.name(), selected.stock(),
+                    distance(reference.get(i), selected.sounds().get(i)),
+                    distance(reference.get(i), other.sounds().get(i))));
+        }
+        return new TwoVoices(minimum / count, (best[all] - minimum) / count, List.copyOf(result));
     }
 
     // Average harmonic power across overlapping windows. Bound each band by its

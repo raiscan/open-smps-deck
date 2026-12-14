@@ -546,12 +546,23 @@ game…** once the ROM verifies. [Test in game guide](../../docs/user-guide/14-t
   doubling across lanes. Solo the lanes and check the compiled gates.
 - Judge balance perceptually. Use gated K-weighted LUFS for drum balance
   and treat RMS measurements as diagnostics.
+- If a lead disappears in the mix, render the same passage with
+  `render-project --solo FM1` and `render-project --mute FM1` at raw
+  gain. Follow the melody when it moves to a different lane. Listen for
+  simultaneous chord attacks and sustained notes in the same register.
+  Try a small local trim, then compare the full mixes at matched loudness.
+  Leave exposed notes alone if they already carry.
 - To choose an FM colour, compare short, isolated tones from the same
   instrument across the range it plays. For example, run
   `java -jar "$jar" catalog match-fm "$catalogue" "$stem" --notes '60@1.1+0.25,72@3.4+0.18' --volume 114`.
   Each entry is MIDI pitch, start and duration in source seconds. Compare
   the attack, sustain and harmonic balance of the top few results in
   context. A loud octave partial can mask a quieter fundamental.
+  For a suspected instrument change, include repeated pitches from
+  both sides of it. Inspect `twoVoices.assignments` in input order and
+  listen to the corresponding notes in another repetition. If the
+  contrast holds up, group the note IDs by patch for `noteVoicing`.
+  Check the exported attacks and bank size after the voice changes.
   For custom patches, scan the private project with `catalog scan --rips`
   alongside the ROM, then pass the exact variant ID to `noteVoicing`.
 - Check the lead stem role or MIDI assignment in `import.json` before
