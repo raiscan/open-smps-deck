@@ -23,6 +23,8 @@ java -jar studio/target/opensmpsdeck-studio-0.1.0-SNAPSHOT.jar examples/lantern-
   S3&K import and export.
 - [Headless CLI guide](headless/README.md) covers commands and examples for
   reconstruction, validation, compilation and export.
+- [Mega Drive visualiser](tools/visualiser/README.md) renders 1080p and 4K movies
+  with isolated channel scopes and a scrolling score or captured screen.
 - [External-agent guide](docs/user-guide/agents.md) covers installing the skill,
   connecting MCP and reviewing proposed edits.
 

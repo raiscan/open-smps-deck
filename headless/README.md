@@ -238,6 +238,9 @@ java -jar "$deck_jar" export WORK_DIR song.smps.zip --format package
 java -jar "$deck_jar" export song.smps.zip song-kit.zip --format disasm
 ```
 
+The [Mega Drive visualiser](../tools/visualiser/README.md) uses WAV stems
+to draw individual FM, PSG, noise and DAC scopes in 1080p or 4K.
+
 WAV and MP3 require ffmpeg on `PATH` (with libmp3lame for MP3). WAV preserves
 48 kHz stereo PCM. Span bounds are project seconds rounded to presentations.
 Fade length is in seconds and stays inside the exported span. Without
