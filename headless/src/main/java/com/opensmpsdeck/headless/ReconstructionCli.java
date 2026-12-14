@@ -119,7 +119,7 @@ final class ReconstructionCli {
         out.println("         [--stem-role LABEL=ROLE ...] [--drum-detector NAME] [--transcriber NAME]");
         out.println("       reconstruct run|transcribe MIDI WAV INDEX.json WORK_DIR [options]");
         out.println("           [--target s1|s2|s3k|candescence] [--candidates NOTES.json] [--harmony-max-hz RATE] [--lead-part PART] [--no-fast-runs]");
-        out.println("           [--no-stem-template-notes]");
+        out.println("           [--no-stem-template-notes] [--no-note-recovery]");
         out.println("           [--lane-policy-preset s1-layering|s2-layering|s3k-layering|off] [--separator-config FILE] (also on import)");
         out.println("           [--transcriber NAME --transcribe-part PART=ROLE ... --stem PART=WAV ...]");
         out.println("           [--transcribe-unmapped ROLE=WAV ...] [--transcriber-for ROLE=NAME ...] [--transcriber-device DEVICE] [--transcriber-config FILE]");
@@ -285,7 +285,7 @@ final class ReconstructionCli {
         Path target = Path.of(args[4]).toAbsolutePath().normalize();
         if (Files.exists(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(target.toString());
         Options options = parseOptions(args, midi.getFileName().toString());
-        var transcription = ReconstructionStages.transcribe(midi, reference, options);
+        var transcription = ReconstructionStages.transcribe(midi, reference, options, true);
         assembleLegacy(midi, reference, index, target, options, transcription, out);
         ProjectProvenance.printWarnings(ReconstructionStages.packageWarnings(target), err);
     }
@@ -589,7 +589,8 @@ final class ReconstructionCli {
                 structure, catalogue, matched.byLane(), echoes, voicing.lanes(), copies, bends,
                 authored.scopes(), playback.origins(), drumGains, layout, authored.instruments(), instruments,
                 omitPolicy < 0 ? policies : policies.stream().filter(policy -> policy.index() != omitPolicy).toList(),
-                policyLevels, layers, score.inputs().fmOnly(), policyDecisions && omitPolicy < 0, score.profile(), performance);
+                policyLevels, layers, score.inputs().fmOnly(), policyDecisions && omitPolicy < 0, score.profile(),
+                performance, authored.pans());
         var fitRules = settings == null ? List.<ReconstructionArrangement.SectionFit>of() : settings.sectionFit();
         var sectionGains = savedGains == null
                 ? ReconstructionSectionLevels.fit(work, score, structure, fitRules, part ->
@@ -684,7 +685,8 @@ final class ReconstructionCli {
                     && (entry.role() == ReconstructionRoles.Role.harmony || entry.role() == ReconstructionRoles.Role.counter)
                     && entry.pinnedLane() == null && !"edit".equals(entry.note().source())
                     && !allocation.chords().containsKey(id) && !authored.scopes().containsKey(origin)
-                    && !authored.instruments().containsKey(origin) && !layerNotes.contains(origin);
+                    && !authored.instruments().containsKey(origin) && !authored.pans().containsKey(origin)
+                    && !layerNotes.contains(origin);
         }).sorted(Comparator.comparing((ReconstructionAllocation.Entry entry) -> entry.role() != ReconstructionRoles.Role.harmony)
                 .thenComparingInt(entry -> (entry.endTick() - entry.startTick()) * entry.note().velocity())
                 .thenComparing(entry -> entry.note().id())).toList();

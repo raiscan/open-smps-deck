@@ -19,8 +19,17 @@ import static com.opensmpsdeck.headless.ReconstructionEdits.string;
 final class ReconstructionNoteVoicing {
     private ReconstructionNoteVoicing() {}
 
+    enum Pan {
+        left(0x80), center(0xC0), right(0x40);
+        final int value;
+
+        Pan(int value) { this.value = value; }
+
+        String override() { return this == center ? null : name(); }
+    }
+
     record Resolved(Map<String, ReconstructionVoicePlan.Assignment> instruments,
-                    Map<String, List<ReconstructionOverrides.Span>> scopes) {}
+                    Map<String, List<ReconstructionOverrides.Span>> scopes, Map<String, Pan> pans) {}
 
     static void validate(JsonObject json, ReconstructionLaneType type, String at) {
         require(json.has("instrument") == (type != null), at, "instrument requires laneType");
@@ -37,7 +46,11 @@ final class ReconstructionNoteVoicing {
                 && json.get("modulationOff").getAsBoolean(), at, "expected modulationOff:true");
         int modulationFields = (off ? 1 : 0) + (json.has("vibrato") ? 1 : 0) + (json.has("vibratoEnvelope") ? 1 : 0);
         require(modulationFields <= 1, at, "choose vibrato, vibratoEnvelope or modulationOff");
-        require(type != null || modulationFields == 1, at, "expected a voicing change");
+        if (json.has("pan")) {
+            require(type == null || type == ReconstructionLaneType.FM, at, "pan requires FM");
+            ReconstructionEdits.choice(Pan.class, json, "pan", at);
+        }
+        require(type != null || modulationFields == 1 || json.has("pan"), at, "expected a voicing change");
         vibrato(json, at);
         envelope(json, at);
     }
@@ -92,11 +105,12 @@ final class ReconstructionNoteVoicing {
                             Map<String, List<ReconstructionOverrides.Span>> scopes,
                             List<ReconstructionEdits.Outcome> outcomes) {
         if (edits.stream().noneMatch(edit -> edit.kind() == ReconstructionEdits.Kind.noteVoicing))
-            return new Resolved(assignments, scopes);
+            return new Resolved(assignments, scopes, Map.of());
         var retriggers = retriggerAnchors(score);
         var entries = new HashMap<String, ReconstructionAllocation.Entry>();
         for (var entry : allocation.notes()) entries.put(entry.note().id(), entry);
         var instruments = new LinkedHashMap<>(assignments);
+        var pans = new HashMap<String, Pan>();
         var modulation = new LinkedHashMap<String, ReconstructionOverrides.Span>();
         for (var edit : edits) {
             if (edit.kind() != ReconstructionEdits.Kind.noteVoicing) continue;
@@ -104,6 +118,7 @@ final class ReconstructionNoteVoicing {
             var type = edit.laneType();
             var instrument = type == null ? null : new ReconstructionVoicePlan.Assignment(type, json.get("instrument").getAsString());
             Double gain = json.has("gain") ? json.get("gain").getAsDouble() : null;
+            var pan = json.has("pan") ? ReconstructionEdits.choice(Pan.class, json, "pan", edit.id()) : null;
             var bend = vibrato(json, edit.id());
             var envelope = envelope(json, edit.id());
             boolean off = json.has("modulationOff");
@@ -118,6 +133,7 @@ final class ReconstructionNoteVoicing {
                     String reason = entry == null ? "note has no current allocation"
                             : entry.lane() == null ? java.util.Objects.toString(entry.reason(), "note has no allocated lane")
                             : instrument != null && !type.accepts(entry) ? "instrument cannot play on " + entry.lane()
+                            : pan != null && !entry.lane().startsWith("FM") ? "pan requires FM"
                             : (off || bend != null || envelope != null) && !entry.lane().startsWith("FM") ? "vibrato requires FM"
                             : envelope != null && (entry.note().run() != null || allocation.chords().containsKey(id)
                                     || retriggers.contains(id)) ? "vibratoEnvelope requires a single attack"
@@ -136,6 +152,7 @@ final class ReconstructionNoteVoicing {
                 }
                 for (String id : hits) {
                     if (instrument != null) instruments.put(id, instrument);
+                    if (pan != null) pans.put(id, pan);
                     if (off || bend != null || envelope != null || gain != null) {
                         var entry = entries.get(id);
                         var settings = new ReconstructionOverrides.Settings(null, null, null, null, List.of(id),
@@ -168,6 +185,6 @@ final class ReconstructionNoteVoicing {
             spans.addAll(scopes.getOrDefault(id, List.of()));
             resolved.put(id, List.copyOf(spans));
         });
-        return new Resolved(instruments, resolved);
+        return new Resolved(instruments, resolved, pans);
     }
 }

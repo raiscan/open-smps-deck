@@ -27,7 +27,8 @@ public final class ReconstructionLayers {
     record Decay(int frame, int attenuation) {}
 
     record Settings(Mode mode, ReconstructionLaneType laneType, int delayFrames, int attenuation,
-                    int detune, int octave, List<Decay> decay, Set<ReconstructionLanePolicies.Kind> policies) {
+                    int detune, int octave, List<Decay> decay, Set<ReconstructionLanePolicies.Kind> policies,
+                    ReconstructionNoteVoicing.Pan pan) {
         boolean overridesAll() { return policies.isEmpty(); }
 
         boolean masks(ReconstructionLanePolicies.Kind policy) {
@@ -56,7 +57,15 @@ public final class ReconstructionLayers {
     public record Result(String noteId, String editId, String mode, @Nullable ReconstructionLaneType laneType,
                          int delayFrames, int attenuation, Status status, @Nullable String reason,
                          @Nullable String lane, @Nullable Integer pitch,
-                         @Nullable Integer startTick, @Nullable Integer endTick, @Nullable Curve curve) {
+                         @Nullable Integer startTick, @Nullable Integer endTick, @Nullable Curve curve,
+                         @Nullable String pan) {
+        public Result(String noteId, String editId, String mode, ReconstructionLaneType laneType,
+                      int delayFrames, int attenuation, Status status, String reason, String lane, Integer pitch,
+                      Integer startTick, Integer endTick, Curve curve) {
+            this(noteId, editId, mode, laneType, delayFrames, attenuation, status, reason, lane, pitch, startTick,
+                    endTick, curve, null);
+        }
+
         static Result of(String id, Request request, Status status, String reason,
                          String lane, Integer pitch, Integer start, Integer end) {
             return of(id, request, status, reason, lane, pitch, start, end, null);
@@ -66,7 +75,8 @@ public final class ReconstructionLayers {
                          String lane, Integer pitch, Integer start, Integer end, Curve curve) {
             var settings = request.settings();
             return new Result(id, request.edit().id(), modeName(settings.mode()), settings.laneType(),
-                    settings.delayFrames(), settings.attenuation(), status, reason, lane, pitch, start, end, curve);
+                    settings.delayFrames(), settings.attenuation(), status, reason, lane, pitch, start, end, curve,
+                    status == Status.applied ? settings.pan().override() : null);
         }
 
         void report(List<Outcome> outcomes) {
@@ -107,6 +117,9 @@ public final class ReconstructionLayers {
         require(mode == Mode.echo || delay == null && !json.has("volumeDecay"), at, "delayFrames and volumeDecay require echo");
         require(mode == Mode.chorus || detune == null, at, "detune requires chorus");
         require(mode == Mode.doubleNote || octave == null, at, "octave requires double");
+        require(!json.has("pan") || type == ReconstructionLaneType.FM, at, "pan requires an FM layer");
+        var pan = json.has("pan") ? choice(ReconstructionNoteVoicing.Pan.class, json, "pan", at)
+                : ReconstructionNoteVoicing.Pan.center;
         require(mode != Mode.off || attenuation == null && db == null, at, "off has no level");
         require(attenuation == null || db == null, at, "choose attenuation or levelDb");
         require(db == null || db >= -127 * DB_PER_TL && db <= 0, at + ".levelDb", "expected -95.25 to 0 dB");
@@ -147,7 +160,7 @@ public final class ReconstructionLayers {
         }
         return new Settings(mode, type, delayFrames, level,
                 mode == Mode.chorus ? (detune == null ? -3 : detune) : 0, octave == null ? 0 : octave,
-                List.copyOf(decay), java.util.Collections.unmodifiableSet(policies));
+                List.copyOf(decay), java.util.Collections.unmodifiableSet(policies), pan);
     }
 
     static boolean present(ReconstructionEdits edits) {

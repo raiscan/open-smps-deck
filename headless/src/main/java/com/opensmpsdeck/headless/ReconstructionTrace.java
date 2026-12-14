@@ -69,9 +69,9 @@ public final class ReconstructionTrace {
         }
     }
     record Voiced(String id, String lane, int pitch, Timing gate, ReconstructionBendEncoding.Applied bend,
-                  String evidence, List<ReconstructionEditing.VibratoSegment> vibratoEnvelope) {
+                  String evidence, List<ReconstructionEditing.VibratoSegment> vibratoEnvelope, String pan) {
         Voiced(String id, String lane, int pitch, Timing gate, ReconstructionBendEncoding.Applied bend, String evidence) {
-            this(id, lane, pitch, gate, bend, evidence, null);
+            this(id, lane, pitch, gate, bend, evidence, null, null);
         }
     }
     record Row(String id, int part, String partName, int pitch, Timing timing, Timing effectiveTiming, Origin source, NoteAt score,
@@ -424,7 +424,7 @@ public final class ReconstructionTrace {
 
     private static Voiced voicedFate(Voiced gate) {
         return new Voiced(gate.id, gate.lane, gate.pitch, gate.gate, gate.bend,
-                ReconstructionChords.isLabel(gate.evidence) ? gate.evidence : null, gate.vibratoEnvelope);
+                ReconstructionChords.isLabel(gate.evidence) ? gate.evidence : null, gate.vibratoEnvelope, gate.pan);
     }
 
     private static Summary summary(Row row) {
@@ -846,7 +846,7 @@ public final class ReconstructionTrace {
         if (exact) {
             for (var gate : reportList(report, "voicedGates", S3kReconstruction.VoicedGate.class, true)) {
                 gates.add(new Voiced(gate.id(), gate.lane(), gate.pitch(), ticks(gate.startTick(), gate.endTick(), timeline),
-                        bends.get(gate.id()), Objects.requireNonNullElse(gate.evidence(), "assembled"), gate.vibratoEnvelope()));
+                        bends.get(gate.id()), Objects.requireNonNullElse(gate.evidence(), "assembled"), gate.vibratoEnvelope(), gate.pan()));
             }
         } else {
             for (var entry : playback.notes()) {

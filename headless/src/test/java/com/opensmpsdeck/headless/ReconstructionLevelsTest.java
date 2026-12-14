@@ -83,7 +83,7 @@ class ReconstructionLevelsTest {
         int frames = 120;
         var inputs = new ReconstructionStages.Inputs(null, directory.resolve("mix.wav").toString(), "unused",
                 "Stock balance", 30, false, false, false, false, Map.of(0, drums.toString(), 1, tone.toString()),
-                null, 0, null, false, null, null, null, null, null, null, target.id(), null);
+                null, 0, null, false, null, null, null, null, null, null, target.id(), null, null);
         var notes = List.of(
                 new ReconstructionStages.Note("kick", 0, .5, .55, 36, 100, "test", 1),
                 new ReconstructionStages.Note("lead", 1, .25, 1.5, 69, 90, "test", 1));

@@ -147,6 +147,8 @@ public final class InstrumentCatalogue {
     private final Map<String, Variant> variants;
     private final Map<String, List<Variant>> assetVariants;
     private final List<Match> sortedMatches;
+    // Explicit choices must not enter the candidate pool used by automatic fits.
+    private final Map<String, Match> manualFm = new LinkedHashMap<>();
 
     private final TargetGame scope;
 
@@ -155,6 +157,10 @@ public final class InstrumentCatalogue {
     }
 
     private InstrumentCatalogue(Index source, TargetGame scope) {
+        this(source, scope, List.of());
+    }
+
+    private InstrumentCatalogue(Index source, TargetGame scope, List<Match> explicitPatches) {
         this.scope = scope;
         if (source.formatVersion() != FORMAT_VERSION)
             throw new IllegalArgumentException("Unsupported catalogue version " + source.formatVersion());
@@ -185,6 +191,12 @@ public final class InstrumentCatalogue {
                 .thenComparing(row -> row.variant().name(), String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(row -> row.variant().id()));
         sortedMatches = List.copyOf(matches);
+        // Assembly resolves a selected variant to its raw asset ID. Expose the
+        // bytes there, but leave search, detector votes and fitting stock-only.
+        for (Match patch : explicitPatches) {
+            manualFm.put(patch.variant().id(), patch);
+            assets.putIfAbsent(patch.asset().id(), patch.asset());
+        }
     }
 
     public static InstrumentCatalogue open(Path path) throws IOException {
@@ -314,19 +326,28 @@ public final class InstrumentCatalogue {
             };
         }).toList();
         if (variants.size() == catalogue.variants().size()) return catalogue;
-        // Also remove the unavailable instrument payloads from asset-ID lookups.
+        // A manual FM assignment uses the bytes of the patch, independently
+        // of the rip's audition commands or envelope dependencies.
+        var explicitPatches = new ArrayList<Match>();
         var rejected = catalogue.variants().stream().map(Variant::assetId)
                 .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
+        for (var variant : variants) rejected.remove(variant.assetId());
+        for (var variant : catalogue.variants()) {
+            if (!rejected.contains(variant.assetId())) continue;
+            var asset = catalogue.asset(variant.assetId());
+            if (asset.kind() == Kind.FM_VOICE) explicitPatches.add(new Match(asset, variant));
+        }
         for (var variant : variants) {
-            rejected.remove(variant.assetId());
             rejected.remove(variant.recipe().volumeEnvelope());
             rejected.remove(variant.recipe().modulationEnvelope());
             for (var command : variant.recipe().commands()) rejected.remove(command.assetId());
         }
         return new InstrumentCatalogue(new Index(FORMAT_VERSION, catalogue.indexedSongs(),
                 catalogue.assets().stream().filter(asset -> !rejected.contains(asset.id())).toList(),
-                variants, catalogue.issues()), target);
+                variants, catalogue.issues()), target, explicitPatches);
     }
+
+    List<Match> manualFmVoices() { return List.copyOf(manualFm.values()); }
 
     private record ContourKey(TargetGame target, List<Integer> contour) {}
     private final Map<ContourKey, java.util.Optional<Envelope>> stockContours =
@@ -403,6 +424,8 @@ public final class InstrumentCatalogue {
     Match match(String id, TargetGame target) {
         Variant exact = variants.get(id);
         if (exact != null) return new Match(asset(exact.assetId()), exact);
+        var manual = manualFm.get(id);
+        if (manual != null && (target == null || manual.variant().target() == target.rulebook())) return manual;
         var choices = assetVariants.get(id);
         if (choices == null) throw new IllegalArgumentException("Unknown catalogue asset or variant " + id);
         if (target != null && choices.size() > 1) {

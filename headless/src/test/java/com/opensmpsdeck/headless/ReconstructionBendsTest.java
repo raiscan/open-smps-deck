@@ -76,6 +76,25 @@ class ReconstructionBendsTest {
         assertEquals(0, falsePositives);
     }
 
+    @Test void fitsAnAuthoredSemitoneTrillOnOneGateWithoutExpandingAutomaticFits() throws IOException {
+        var points = new java.util.ArrayList<ReconstructionBends.Point>();
+        for (int tick = 0; tick < 48; tick += 3) {
+            int cents = tick % 6 == 0 ? 0 : 100;
+            points.add(new ReconstructionBends.Point(tick / 60.0, cents));
+            points.add(new ReconstructionBends.Point((tick + 2.75) / 60.0, cents));
+        }
+        var note = fragment("trill", 0, .8, PITCH);
+        var detected = new ReconstructionBends.Bend(ReconstructionBends.Kind.UP, 0, 1, points);
+        assertNull(ReconstructionBendEncoding.fit(note.withBend(detected), 0, 48, 0, VOICE));
+        var written = new ReconstructionBends.Bend(ReconstructionBends.Kind.UP, 0, 1, points, "edit: trill");
+        var fit = ReconstructionBendEncoding.fit(note.withBend(written), 0, 48, 0, VOICE);
+        assertNotNull(fit);
+        assertEquals(ReconstructionBendEncoding.Mode.E7, fit.mode());
+        assertEquals(16, fit.notes().size());
+        assertTrue(fit.rmseCents() < 5);
+        assertEquals(48, fit.notes().stream().mapToInt(NoteEvent::duration).sum());
+    }
+
     @Test void detectsAnAttackThatStartsThreeSemitonesBelowTheLanding() {
         var audio = fixture(frame -> -300 * (1 - Math.clamp(frame / 6, 0, 1)));
         var candidates = ReconstructionBendRecovery.detect(audio, List.of(note()), true);

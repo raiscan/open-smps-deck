@@ -33,6 +33,63 @@ import static org.junit.jupiter.api.Assertions.*;
 class CatalogueCliTest {
     @TempDir Path directory;
 
+    @Test void matchesOneFmVoiceAcrossPitchesWithoutCountingItsRecipesTwice() throws Exception {
+        var builder = new InstrumentCatalogue.Builder();
+        var kind = InstrumentCatalogue.Kind.FM_VOICE;
+        var patch = DemoProject.create().voices().getFirst();
+        byte[] bytes = new byte[25];
+        for (int i = 0; i < bytes.length; i++) bytes[i] = patch.bytes().get(i).byteValue();
+        // The demo patch has fixed levels. Mark its carriers as volume
+        // sensitive so the real driver can exercise a quiet comparison.
+        bytes[22] |= (byte) 0x80;
+        bytes[24] |= (byte) 0x80;
+        String lead = builder.asset(kind, "Lead", bytes);
+        var plain = InstrumentCatalogue.Recipe.plain();
+        var variant = builder.variant(lead, "Lead", plain, null);
+        builder.variant(lead, "Quiet", new InstrumentCatalogue.Recipe(null, 0xC0, 96, 30, null, null,
+                List.of(), List.of()), null);
+        bytes[0] ^= 7;
+        builder.variant(builder.asset(kind, "Other", bytes), "Other", plain, ReconstructionCatalogueFixture.stock());
+        var catalogue = builder.build();
+        Path index = directory.resolve("catalogue.json"), wav = directory.resolve("phrase.wav");
+        catalogue.save(index);
+        WaveFile.write(wav, 60, sink -> {
+            for (int pitch : List.of(48, 77))
+                TargetPlayback.prepare(CataloguePlayback.matchProbe(catalogue, variant, pitch, 31, true))
+                        .render(30, sink);
+        });
+        String notes = "48@0+0.5,77@0.5+0.5,48@0+0.1";
+        var profile = json("match-fm", index.toString(), wav.toString(), "--notes", notes, "--limit", "1");
+        assertEquals(2, profile.get("compared").getAsInt());
+        assertEquals(1, profile.getAsJsonArray("matches").size());
+        var best = profile.getAsJsonArray("matches").get(0).getAsJsonObject();
+        assertEquals(lead, best.get("assetId").getAsString());
+        assertFalse(best.get("stock").getAsBoolean());
+        assertEquals(0, best.get("distance").getAsDouble(), 1e-8);
+        assertEquals(3, best.getAsJsonArray("sounds").size());
+        assertEquals(profile.get("reference"), best.get("sounds"));
+        assertEquals(127, profile.get("volume").getAsInt());
+        var quiet = json("match-fm", index.toString(), wav.toString(), "--notes", notes, "--volume", "96");
+        assertEquals(96, quiet.get("volume").getAsInt());
+        var level = quiet.getAsJsonArray("matches").asList().stream().map(e -> e.getAsJsonObject())
+                .filter(e -> lead.equals(e.get("assetId").getAsString())).findFirst().orElseThrow()
+                .getAsJsonArray("sounds").get(0).getAsJsonObject().get("rmsDb").getAsDouble();
+        assertTrue(level < best.getAsJsonArray("sounds").get(0).getAsJsonObject().get("rmsDb").getAsDouble());
+        assertNotEquals(0, run("match-fm", index.toString(), wav.toString(), "--notes", notes, "--volume", "128").code());
+        Path silence = directory.resolve("silent.wav");
+        WaveFile.write(silence, 6, sink -> {
+            var pcm = new short[S3kRenderer.STEREO_FRAMES_PER_PRESENTATION * 2];
+            java.util.Arrays.fill(pcm, (short) 123);
+            for (int i = 0; i < 6; i++) sink.accept(pcm);
+        });
+        assertNotEquals(0, run("match-fm", index.toString(), silence.toString(), "--notes", "60@0+0.1").code());
+        assertEquals(0, json("match-fm", index.toString(), wav.toString(), "--notes", notes, "--target", "s2")
+                .get("compared").getAsInt());
+        for (String invalid : List.of("", "69+0@0.1", "69@0+NaN", "69@0+0.01", "69@1+1", "200@0+1",
+                "69@0.1+0.1,".repeat(8) + "69@0.1+0.1"))
+            assertNotEquals(0, run("match-fm", index.toString(), wav.toString(), "--notes", invalid).code(), invalid);
+    }
+
     @Test void indexesValidatedRipsAndRunsVersionedSearchShowAuditionAndApply() throws Exception {
         Path rips = Files.createDirectory(directory.resolve("rips"));
         Path examples = Files.createDirectory(rips.resolve("album"));

@@ -41,6 +41,7 @@ final class CatalogueCli {
                     print(out, new DacAcoustics(InstrumentCatalogue.open(Path.of(args[2]))).report());
                 }
                 case "match" -> match(args, out);
+                case "match-fm" -> matchFm(args, out);
                 case "match-effects" -> matchEffects(args, out);
                 case "audition" -> audition(args, out);
                 case "apply" -> apply(args, out);
@@ -62,6 +63,8 @@ final class CatalogueCli {
         out.println("  catalog dac-classes INDEX.json");
         out.println("  catalog match INDEX.json REFERENCE.wav [--target s1|s2|s3k] [--kind KIND] [--midi N] [--gate-ticks N]");
         out.println("          [--start SECONDS] [--duration SECONDS] [--role ROLE] [--source SOURCE] [--limit N]");
+        out.println("  catalog match-fm INDEX.json REFERENCE.wav --notes MIDI@START+DURATION,...");
+        out.println("          [--target s1|s2|s3k] [--role ROLE] [--source SOURCE] [--volume 0..127] [--limit N]");
         out.println("  catalog match-effects PROJECT.json REFERENCE.wav OUTPUT.json --lead ID --double ID");
         out.println("  catalog audition INDEX.json ID OUTPUT.wav [--target s1|s2|s3k] [--frames N] [--midi N] [--gate-ticks N] [--loudness off|-14] (default -14)");
         out.println("  catalog apply INDEX.json ID PROJECT.json OUTPUT.json");
@@ -177,6 +180,14 @@ final class CatalogueCli {
                 ? decimal(options, "--duration") : null);
         var index = InstrumentCatalogue.open(Path.of(args[2]));
         print(out, CatalogueMatcher.match(index, reference, filters, target(options)));
+    }
+
+    private static void matchFm(String[] args, PrintStream out) throws IOException {
+        var options = options(args, 4, Set.of("--notes", "--target", "--role", "--source", "--volume", "--limit"));
+        var target = target(options);
+        print(out, CataloguePhraseMatcher.match(InstrumentCatalogue.open(Path.of(args[2]), target),
+                Path.of(args[3]), target, options.get("--notes"), options.get("--role"), options.get("--source"),
+                integer(options, "--volume", 127), integer(options, "--limit", 5)));
     }
 
     private static void matchEffects(String[] args, PrintStream out) throws IOException {

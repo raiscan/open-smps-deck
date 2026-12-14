@@ -117,7 +117,9 @@ public final class ReconstructionStages {
                   @Nullable Integer leadPart, @Nullable Boolean fastRunsOff,
                   @Nullable ReconstructionDrums.Source drumSource, @Nullable Boolean stemTemplateNotesOff,
                   @Nullable ReconstructionAudioOnly.Provenance audioOnly, @Nullable String target,
-                  @Nullable ReconstructionDrums.KitMode drumKit) {
+                  @Nullable ReconstructionDrums.KitMode drumKit, @Nullable Boolean noteRecoveryOff) {
+        boolean recoverNotes() { return !Boolean.TRUE.equals(noteRecoveryOff); }
+
         TargetGame targetGame() { return target == null ? TargetGame.S3K : TargetGame.parse(target); }
 
         TargetProfile profile() { return TargetProfile.of(targetGame()); }
@@ -130,7 +132,7 @@ public final class ReconstructionStages {
                ReconstructionAudioOnly.Provenance audioOnly) {
             this(midi, wav, catalogue, name, ticksPerBeat, keepOctaves, fmOnly, wholePartVoices, audioRefine, stems,
                     candidates, harmonyMaxHz, grid, audioRepeats, externalNotes, leadPart, fastRunsOff, drumSource,
-                    stemTemplateNotesOff, audioOnly, null, null);
+                    stemTemplateNotesOff, audioOnly, null, null, null);
         }
 
         Inputs(String midi, String wav, String catalogue, String name, int ticksPerBeat, boolean keepOctaves,
@@ -149,7 +151,7 @@ public final class ReconstructionStages {
         Inputs withLeadPart(Integer lead) {
             return new Inputs(midi, wav, catalogue, name, ticksPerBeat, keepOctaves, fmOnly, wholePartVoices,
                     audioRefine, stems, candidates, harmonyMaxHz, grid, audioRepeats, externalNotes, lead,
-                    fastRunsOff, drumSource, stemTemplateNotesOff, audioOnly, target, drumKit);
+                    fastRunsOff, drumSource, stemTemplateNotesOff, audioOnly, target, drumKit, noteRecoveryOff);
         }
 
         ReconstructionCli.Options options(long durationUs) {
@@ -216,7 +218,7 @@ public final class ReconstructionStages {
                                 ReconstructionTempo.Options grid, boolean audioRepeats, @Nullable String transcriber,
                                 @Nullable Path transcriberConfig, @Nullable String device, Map<Integer, String> transcribeParts,
                                 Map<Integer, ExternalTranscribers.Import> imports, Map<Path, String> unmapped,
-                                @Nullable Integer leadPart, boolean fastRunsOff, boolean stemTemplateNotesOff,
+                                @Nullable Integer leadPart, boolean fastRunsOff, boolean stemTemplateNotesOff, boolean noteRecoveryOff,
                                 @Nullable ReconstructionDrums.Source drumSource, java.util.Set<String> lanes,
                                 boolean refitLevels, boolean keepVoicing, @Nullable String variant, boolean overwriteDetached,
                                 @Nullable String lanePolicyPreset, boolean policyDecisions,
@@ -910,9 +912,9 @@ public final class ReconstructionStages {
             if (drums != null) capture.recordDrums(audio.drums().keySet(), drums);
             audio.drums().forEach((id, file) -> stems.put(id, file.toString()));
             score = prepare(ReconstructionAudioOnly.drumScore(audio.provenance()), reference, options, duration,
-                    ReconstructionAudioOnly.DRUM_SOURCE);
+                    ReconstructionAudioOnly.DRUM_SOURCE, !extra.noteRecoveryOff);
         } else {
-            score = transcribe(midi, reference, options);
+            score = transcribe(midi, reference, options, !extra.noteRecoveryOff);
             var drumParts = score.source.parts().stream().filter(MidiScore.Part::drums)
                     .map(MidiScore.Part::id).filter(id -> !stems.containsKey(id))
                     .filter(id -> score.source.notes().stream().anyMatch(note ->
@@ -962,7 +964,8 @@ public final class ReconstructionStages {
                 extra.grid, extra.audioRepeats, external, extra.leadPart != null || !audioOnly ? extra.leadPart : audio.leadPart(),
                 extra.fastRunsOff ? true : null, extra.drumSource, extra.stemTemplateNotesOff ? true : null,
                 audioOnly ? audio.provenance() : null,
-                options.target() == TargetGame.S3K ? null : options.target().id(), options.drumKit());
+                options.target() == TargetGame.S3K ? null : options.target().id(), options.drumKit(),
+                extra.noteRecoveryOff ? true : null);
         return new Request(work, stage, chain, attach(score, inputs), extra.harmonyHz,
                 extra.lanes, extra.refitLevels, extra.keepVoicing, null, false, extra.lanePolicyPreset, extra.policyDecisions);
     }
@@ -1001,7 +1004,7 @@ public final class ReconstructionStages {
         }
         if (extra.candidates != null || extra.grid.force() || extra.drumSource != null
                 || extra.transcriber != null || extra.separatorConfig != null || !extra.transcriberFor.isEmpty() || !extra.imports.isEmpty() || extra.leadPart != null || extra.fastRunsOff || extra.stemTemplateNotesOff
-                || extra.grid.bpm() != null || extra.grid.steady() != null || extra.audioRepeats
+                || extra.noteRecoveryOff || extra.grid.bpm() != null || extra.grid.steady() != null || extra.audioRepeats
                 || (!extra.lanes.isEmpty() || extra.refitLevels) && (chain ? stage.ordinal() > Stage.VOICE.ordinal() : stage != Stage.VOICE)
                 || extra.harmonyHz != null && (chain ? stage.ordinal() > Stage.ROLES.ordinal() : stage != Stage.ROLES))
             throw new IllegalArgumentException("Unsupported options when resuming reconstruct " + stage.name().toLowerCase(Locale.ROOT));
@@ -1017,6 +1020,7 @@ public final class ReconstructionStages {
         Integer leadPart = null;
         ReconstructionDrums.Source drumSource = null;
         boolean estimate = false, audioRepeats = false, fastRunsOff = false, stemTemplateNotesOff = false;
+        boolean noteRecoveryOff = false;
         boolean policyDecisions = false;
         String steady = null, transcriber = null, device = null, variant = null, lanePolicyPreset = null;
         Path transcriberConfig = null, separatorConfig = null;
@@ -1033,6 +1037,7 @@ public final class ReconstructionStages {
                 case "--estimate-tempo" -> estimate = true;
                 case "--no-fast-runs" -> fastRunsOff = true;
                 case "--no-stem-template-notes" -> stemTemplateNotesOff = true;
+                case "--no-note-recovery" -> noteRecoveryOff = true;
                 case "--audio-repeats" -> audioRepeats = true;
                 case "--tempo" -> {
                     if (bpm != null || ++i == args.length) throw new IllegalArgumentException("Expected one --tempo BPM");
@@ -1178,7 +1183,7 @@ public final class ReconstructionStages {
         return new StageOptions(legacy.toArray(String[]::new), candidates, hz,
                 new ReconstructionTempo.Options(estimate, bpm, offset, steady), audioRepeats,
                 transcriber, transcriberConfig, device, parts, imports, unmapped, leadPart, fastRunsOff,
-                stemTemplateNotesOff, drumSource, java.util.Set.copyOf(lanes), refitLevels, keepVoicing, variant,
+                stemTemplateNotesOff, noteRecoveryOff, drumSource, java.util.Set.copyOf(lanes), refitLevels, keepVoicing, variant,
                 overwriteDetached, lanePolicyPreset, policyDecisions, audioStems, stemRoles, drumDetector, transcriberFor, separatorConfig);
     }
 
@@ -1237,12 +1242,15 @@ public final class ReconstructionStages {
             if (edit.removedNotes() != null)
                 edit.removedNotes().forEach(note -> suppressed.add(timeline.projectNote(note)));
         }
-        var fillParts = policies.entrySet().stream()
+        // Keep repeats for layout and phrasing, but bypass generic consensus
+        // on parts handled by a journal policy or already scored by hand.
+        var skipConsensus = policies.entrySet().stream()
                 .filter(entry -> entry.getValue().fill() != ReconstructionRepeatPolicy.Fill.off)
-                .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
+                .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
+        if (!score.inputs.recoverNotes()) score.source.parts().forEach(part -> skipConsensus.add(part.id()));
         var detected = ReconstructionStructure.analyze(timeline.projectBars(bars), notes, score.source.parts(), audio,
                 inferred, tracker ? score.beatMap.beatsPerBar() : inferred ? score.tempo.selected().beatsPerBar() : 4,
-                roleBars, timeline, authoredIds, suppressed, fillParts);
+                roleBars, timeline, authoredIds, suppressed, skipConsensus);
         if (policies.isEmpty()) return detected;
         var effective = new LinkedHashMap<String, Note>();
         detected.notes().forEach(note -> effective.put(note.id(), note));
@@ -1305,9 +1313,9 @@ public final class ReconstructionStages {
         if (inputs.audioOnly != null) {
             var drumScore = ReconstructionAudioOnly.drumScore(inputs.audioOnly);
             return attach(prepare(drumScore, reference, options, duration(reference, options),
-                    ReconstructionAudioOnly.DRUM_SOURCE), inputs);
+                    ReconstructionAudioOnly.DRUM_SOURCE, inputs.recoverNotes()), inputs);
         }
-        return attach(transcribe(Path.of(inputs.midi), reference, options), inputs);
+        return attach(transcribe(Path.of(inputs.midi), reference, options, inputs.recoverNotes()), inputs);
     }
 
     private static Transcription attach(Score score, Inputs inputs) throws IOException {
@@ -1429,14 +1437,14 @@ public final class ReconstructionStages {
         var bursts = new ArrayList<ReconstructionRetriggers.Burst>();
         var decisions = new ArrayList<ScoreDecision>();
         var approaches = new ArrayList<ReconstructionBendRecovery.Candidate>();
-        boolean fastRuns = !Boolean.TRUE.equals(inputs.fastRunsOff);
+        boolean fastRuns = inputs.recoverNotes() && !Boolean.TRUE.equals(inputs.fastRunsOff);
         for (var part : score.source.parts()) {
             String stem = inputs.stems.get(part.id());
             if (part.drums() || stem == null || notes.stream().noneMatch(note -> note.part == part.id())) continue;
             boolean selectedLead = java.util.Objects.equals(lead, part.id());
             boolean guitar = part.program() >= 24 && part.program() <= 31;
             if (newParts.contains(part.id())) {
-                if ((selectedLead || guitar) && inputs.targetGame().s3kRules()) {
+                if (inputs.recoverNotes() && (selectedLead || guitar) && inputs.targetGame().s3kRules()) {
                     var audio = ReconstructionLeadAudio.readMono(Path.of(stem), score.durationUs / 1e6);
                     approaches.addAll(ReconstructionBendRecovery.detect(audio,
                             notes.stream().filter(note -> note.part == part.id()).toList(), true));
@@ -1481,12 +1489,12 @@ public final class ReconstructionStages {
                     var bend = tracker.detect(note);
                     if (bend != null) notes.set(i, note.withBend(bend));
                 }
-                if (inputs.targetGame().s3kRules() && (selectedLead || guitar || lead == null))
+                if (inputs.recoverNotes() && inputs.targetGame().s3kRules() && (selectedLead || guitar || lead == null))
                     approaches.addAll(ReconstructionBendRecovery.detect(audio,
                             notes.stream().filter(note -> note.part == part.id()).toList(), selectedLead || guitar));
             }
         }
-        if (!Boolean.TRUE.equals(inputs.stemTemplateNotesOff))
+        if (inputs.recoverNotes() && !Boolean.TRUE.equals(inputs.stemTemplateNotesOff))
             stemCandidates.stream().filter(ReconstructionStemTemplates.Candidate::automatic)
                     .map(ReconstructionStemTemplates.Candidate::note).forEach(notes::add);
         if (inputs.audioOnly != null) {
@@ -1560,13 +1568,13 @@ public final class ReconstructionStages {
         return durationUs;
     }
 
-    static Score transcribe(Path midi, Path reference, ReconstructionCli.Options options) throws IOException {
+    static Score transcribe(Path midi, Path reference, ReconstructionCli.Options options, boolean recoverNotes) throws IOException {
         long durationUs = duration(reference, options);
-        return prepare(MidiScore.read(midi), reference, options, durationUs, "midi");
+        return prepare(MidiScore.read(midi), reference, options, durationUs, "midi", recoverNotes);
     }
 
     private static Score prepare(MidiScore original, Path reference, ReconstructionCli.Options options,
-                                 long durationUs, String source) throws IOException {
+                                 long durationUs, String source, boolean recoverNotes) throws IOException {
         Number tickRate = TargetClock.FRAMES_PER_SECOND;
         if (!options.target().s3kRules()) tickRate = options.profile().ticksPerSecond();
         int frames = (int) ((durationUs * TargetClock.FRAMES_PER_SECOND + MICROS_PER_SECOND - 1) / MICROS_PER_SECOND);
@@ -1575,7 +1583,9 @@ public final class ReconstructionStages {
                 throw new IllegalArgumentException("Unknown MIDI part ID for --stem: " + part);
             ReferenceAudio.durationMicros(options.stems().get(part));
         }
-        var refinement = options.audioRefine()
+        // Pitch refinement can split a written note or fill a deliberate rest.
+        // Keep --audio-refine available for the later effects analysis.
+        var refinement = recoverNotes && options.audioRefine()
                 ? ReconstructionPitchRefinement.refine(original, reference, options.stems(), durationUs)
                 : new ReconstructionPitchRefinement.Result(original, List.of());
         MidiScore score = refinement.score();

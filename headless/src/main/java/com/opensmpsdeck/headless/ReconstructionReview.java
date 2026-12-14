@@ -295,7 +295,7 @@ public final class ReconstructionReview {
         var score = ReconstructionStages.readScore(work.resolve("score.json"));
         var catalogue = stockCatalogue(score);
         var match = catalogue.match(variant);
-        if (match.asset().kind() != InstrumentCatalogue.Kind.FM_VOICE)
+        if (match.asset().kind() != InstrumentCatalogue.Kind.FM_VOICE || catalogue.origin(match.asset()) == null)
             throw new IllegalArgumentException("Choose a stock FM voice");
         var notes = new JsonArray();
         current.allocation().notes().stream().filter(row -> row.note().part() == part

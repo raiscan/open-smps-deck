@@ -83,15 +83,20 @@ public record ReferenceAudio(float[] samples, int sampleRate) {
 
     /** Bounded stereo comparison prefix, with linear resampling for uncommon WAV rates. */
     static float[] stereoPrefix(Path path, int rate, int frames) throws IOException {
-        return stereoRange(path, rate, 0, frames, false);
+        return stereoRange(path, rate, 0, frames, false, 0);
     }
 
     /** Read an aligned range in stereo, duplicating mono and resampling when necessary. */
     public static float[] stereoRange(Path path, int rate, long startFrame, int frames) throws IOException {
-        return stereoRange(path, rate, startFrame, frames, true);
+        return stereoRange(path, rate, startFrame, frames, true, 0);
     }
 
-    private static float[] stereoRange(Path path, int rate, long startFrame, int frames, boolean allowMono)
+    static float[] comparisonRange(Path path, long startFrame, int frames, int roundingFrames) throws IOException {
+        return stereoRange(path, S3kRenderer.SAMPLE_RATE, startFrame, frames, true, roundingFrames);
+    }
+
+    private static float[] stereoRange(Path path, int rate, long startFrame, int frames, boolean allowMono,
+                                       int roundingFrames)
             throws IOException {
         try (var channel = FileChannel.open(path, StandardOpenOption.READ)) {
             var wave = header(channel);
@@ -99,9 +104,13 @@ public record ReferenceAudio(float[] samples, int sampleRate) {
             int channels = format.channels();
             if (channels == 1 && !allowMono) return null;
             long available = wave.dataBytes() / format.frameBytes();
-            if (allowMono && ((startFrame + frames - 1) * format.sampleRate() / rate >= available))
+            long remaining = Math.ceilDiv(available * rate, format.sampleRate()) - startFrame;
+            if (allowMono && remaining < frames - roundingFrames)
                 throw invalid("comparison range exceeds WAV duration: " + path);
             var output = new float[frames * 2];
+            // A final partial driver tick can run past EOF. Keep the rounded
+            // output length and leave only that fractional tail silent.
+            if (allowMono && remaining < frames) frames = Math.toIntExact(remaining);
             ByteBuffer buffer = null;
             for (int first = 0; first < frames; first += rate) {
                 int end = Math.min(frames, first + rate);

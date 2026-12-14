@@ -234,7 +234,7 @@ final class McpTools {
                     choice("action", "Edit command (defaults to list, or add with propose)", "add", "list", "remove", "proposals", "accept", "reject", "revise").optional(),
                     field("propose", "boolean", "Save as an agent proposal and dry-run it without rebuilding").optional(),
                     field("group", "string", "Select a proposal group for proposals, accept or reject").optional(),
-                    field("edit", object(Map.of("type", "object")), "Intent with id, reason, op and operation fields. Supports splitNote, retrigger (attacks with second offsets and gates, or rate in seconds and count), mergeNotes and pinLane (lane or laneType). transpose takes noteIds, signed integer semitones and optional laneType FM (default) or PSG. noteVoicing accepts vibratoEnvelope segments with startOffset, rateHz, and depthCents. arpeggio and chordInstrument use noteIds or part and span (including {section}); arpeggio takes rate in driver ticks and order (up, down, up-down). layer uses noteIds, point selectors or a filtered span with mode echo, chorus, double or off; copies specify laneType FM or PSG and can set attenuation (TL) or levelDb. Off can mask a list of named policies. repeatPolicy takes a whole audio-only part ID, fill (off, low, medium, high) and lanes (off, on, strict).").optional(),
+                    field("edit", object(Map.of("type", "object")), "Intent with id, reason, op and operation fields. Supports splitNote, retrigger (attacks with second offsets and gates, or rate in seconds and count), mergeNotes and pinLane (lane or laneType). transpose takes noteIds, signed integer semitones and optional laneType FM (default) or PSG. noteVoicing accepts vibratoEnvelope segments with startOffset, rateHz, and depthCents. For FM, noteVoicing and layer each accept pan (left, center or right). Omit laneType on a pan-only noteVoicing. arpeggio and chordInstrument use noteIds or part and span (including {section}); arpeggio takes rate in driver ticks and order (up, down, up-down). layer uses noteIds, point selectors or a filtered span with mode echo, chorus, double or off; copies specify laneType FM or PSG and can set attenuation (TL) or levelDb. Off can mask a list of named policies. repeatPolicy takes a whole audio-only part ID, fill (off, low, medium, high) and lanes (off, on, strict).").optional(),
                     field("edits", object(Map.of("type", "array", "items", Map.of("type", "object"))),
                             "Batch of intent objects for add, instead of edit").optional(),
                     field("id", "string", "Edit ID to remove or review").optional(),
@@ -349,6 +349,14 @@ final class McpTools {
                     field("maxDecayDb", "number", "Maximum held-note decay in dB").optional(),
                     field("offset", "integer", "Page start").optional(),
                     field("limit", "integer", "Page size").optional()),
+            tool("catalog_match_fm", "Rank raw FM patches by harmonics and dynamics across isolated notes in a WAV.",
+                    (args, progress) -> matchFm(args), CATALOGUE, path("wav", "Reference mix or stem WAV"),
+                    field("notes", "string", "1–8 comma-separated MIDI@start+duration notes in seconds (0.05–1.5 s each)"),
+                    field("volume", "integer", "FM track volume, 0–127 (default 127)").optional(),
+                    choice("target", "Target driver (default s3k)", "s1", "s2", "s3k").optional(),
+                    field("role", "string", "Catalogue role filter").optional(),
+                    field("source", "string", "Catalogue source filter").optional(),
+                    field("limit", "integer", "Number of matches (default 5)").optional()),
             tool("catalog_audition", "Render a catalogue variant to a new WAV inside the work directory.",
                     (args, progress) -> catalogue(args, true), CATALOGUE, WORK, OUTPUT, loudnessOption(),
                     field("variant", "string", "Catalogue variant or asset ID"),
@@ -413,6 +421,13 @@ final class McpTools {
             options(command, args, "at", "end", "lane", "clip", "text", "author");
         }
         return object(Map.of("id", cli(command)));
+    }
+
+    private static JsonObject matchFm(JsonObject args) throws IOException {
+        var command = new ArrayList<>(List.of("catalog", "match-fm", McpPaths.input(string(args, "catalogue")).toString(),
+                McpPaths.input(string(args, "wav")).toString()));
+        options(command, args, "notes", "target", "role", "source", "volume", "limit");
+        return McpJson.parse(cli(command)).getAsJsonObject();
     }
 
     private static JsonObject catalogue(JsonObject args, boolean audition) throws IOException {

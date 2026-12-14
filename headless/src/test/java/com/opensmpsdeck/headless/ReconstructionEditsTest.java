@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.opensmpsdeck.project.DemoProject;
 import com.opensmpsdeck.project.ProjectCompiler;
+import com.opensmpsdeck.project.ProjectFiles;
 import com.opensmpsdeck.project.TargetGame;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -827,6 +828,151 @@ class ReconstructionEditsTest {
         var rebuilt = ReconstructionTrace.read(work).get("edit-human-answer");
         assertEquals(68, rebuilt.score().note().pitch());
         assertEquals(Role.melody, rebuilt.roles().role());
+    }
+
+    @Test void pansAnFmNoteAndItsEchoIndependentlyThenRestoresTheCenter(@TempDir Path dir) throws Exception {
+        Path midi = dir.resolve("line.mid"), wav = dir.resolve("mix.wav"), index = dir.resolve("index.json");
+        var source = new Sequence(Sequence.PPQ, 480);
+        var track = source.createTrack();
+        for (int i = 0; i < 2; i++) {
+            track.add(new MidiEvent(new ShortMessage(ShortMessage.NOTE_ON, 0, 60 + i, 96), i * 960));
+            track.add(new MidiEvent(new ShortMessage(ShortMessage.NOTE_OFF, 0, 60 + i, 0), i * 960 + 240));
+        }
+        MidiSystem.write(source, 0, midi.toFile());
+        writeAudio(index, wav);
+        var work = dir.resolve("stereo");
+        cli("reconstruct", "run", midi.toString(), wav.toString(), index.toString(), work.toString(),
+                "--fm-only", "--lane-policy-preset", "off");
+        Path batch = dir.resolve("stereo.json");
+        Files.writeString(batch, """
+                [
+                  {"id":"dry","op":"noteVoicing","reason":"Call on the left","pan":"left","noteIds":["n-0-0-60"]},
+                  {"id":"echo","op":"layer","reason":"Answer on the right","pan":"right",
+                   "mode":"echo","laneType":"FM","delayFrames":24,"attenuation":6,"noteIds":["n-0-0-60"]}
+                ]
+                """);
+        cli("reconstruct", "edit", work.toString(), "add", "--file", batch.toString());
+        cli("reconstruct", "run", "--from", "assemble", work.toString());
+        Path render = work.resolve("render.wav");
+        assertTrue(stereoBalance(render, 0.05) > 3);
+        assertTrue(stereoBalance(render, 0.45) < .33);
+        assertEquals(1, stereoBalance(render, 1.05), .05);
+        var trace = ReconstructionTrace.read(work);
+        assertEquals("left", trace.get("n-0-0-60").voiced().getFirst().pan());
+        assertEquals("right", trace.get("n-0-0-60").layers().getFirst().pan());
+        assertNull(trace.get("n-0-1000000-61").voiced().getFirst().pan());
+        byte[] first = Files.readAllBytes(render);
+        cli("reconstruct", "run", "--from", "transcribe", work.toString());
+        assertArrayEquals(first, Files.readAllBytes(render));
+
+        for (String invalid : List.of(
+                "\"op\":\"noteVoicing\",\"pan\":\"wide\"",
+                "\"op\":\"layer\",\"pan\":\"right\",\"mode\":\"echo\",\"laneType\":\"PSG\"",
+                "\"op\":\"layer\",\"pan\":\"left\",\"mode\":\"off\"")) {
+            var edit = json("{\"id\":\"pan\",\"reason\":\"Test\",\"noteIds\":[\"n-0-0-60\"]," + invalid + "}");
+            assertNotNull(ReconstructionReview.validationIssue(edit));
+        }
+    }
+
+    private static double stereoBalance(Path render, double start) throws Exception {
+        var pcm = ReferenceAudio.stereoRange(render, 48000, Math.round(start * 48000), 4800);
+        double left = 0, right = 0;
+        for (int i = 2; i < pcm.length; i += 2) {
+            left += Math.abs(pcm[i] - pcm[i - 2]);
+            right += Math.abs(pcm[i + 1] - pcm[i - 1]);
+        }
+        assertTrue(left + right > 0);
+        return left / Math.max(1e-9, right);
+    }
+
+    @Test void authoredRepeatsKeepTheirWrittenRestsAcrossRebuilds(@TempDir Path dir) throws Exception {
+        Path midi = dir.resolve("line.mid"), wav = dir.resolve("mix.wav"), index = dir.resolve("index.json");
+        var source = new Sequence(Sequence.PPQ, 480);
+        var track = source.createTrack();
+        for (int bar = 0; bar < 3; bar++) for (int i = 0; i < 5; i++) {
+            if (bar == 2 && i == 2) continue;
+            int tick = bar * 1920 + i * 288;
+            track.add(new MidiEvent(new ShortMessage(ShortMessage.NOTE_ON, 0, 64 + i, 96), tick));
+            track.add(new MidiEvent(new ShortMessage(ShortMessage.NOTE_OFF, 0, 64 + i, 0), tick + 182));
+        }
+        MidiSystem.write(source, 0, midi.toFile());
+        writeAudio(index, wav, false, 360);
+        Path regular = dir.resolve("regular"), written = dir.resolve("written");
+        cli("reconstruct", "transcribe", midi.toString(), wav.toString(), index.toString(), regular.toString());
+        cli("reconstruct", "structure", regular.toString());
+        var original = ReconstructionStages.readScore(regular.resolve("score.json"));
+        assertTrue(original.inputs().recoverNotes());
+        var inferred = ReconstructionStages.readStructure(regular.resolve("structure.json"), original);
+        assertTrue(inferred.notes().stream().anyMatch(n -> n.source().equals("consensus")));
+
+        cli("reconstruct", "run", midi.toString(), wav.toString(), index.toString(), written.toString(),
+                "--no-note-recovery", "--stem", "0=" + wav, "--audio-refine");
+        for (int pass = 0; pass < 2; pass++) {
+            if (pass == 1) cli("reconstruct", "run", "--from", "transcribe", written.toString());
+            var score = ReconstructionStages.readScore(written.resolve("score.json"));
+            assertFalse(score.inputs().recoverNotes());
+            assertTrue(score.inputs().audioRefine());
+            var structure = ReconstructionStages.readStructure(written.resolve("structure.json"), score);
+            assertEquals(inferred.repeats(), structure.repeats());
+            assertEquals(14, structure.notes().size());
+            assertTrue(structure.notes().stream().allMatch(n -> n.source().equals("midi")));
+            var roles = ReconstructionTrace.optional(written, "roles.json", ReconstructionRoles.Result.class);
+            assertEquals(14, roles.notes().size());
+            assertTrue(ReconstructionLeadContinuity.Stats.of(roles.notes()).isEmpty());
+        }
+    }
+
+    @Test void explicitFmPatchSurvivesAuditionAndReplayButCannotWinAnAutomaticFit(@TempDir Path dir) throws Exception {
+        var builder = new InstrumentCatalogue.Builder();
+        var original = DemoProject.create().voices().getFirst().bytes();
+        byte[] bytes = new byte[original.size()];
+        for (int i = 0; i < bytes.length; i++) bytes[i] = original.get(i).byteValue();
+        var kind = InstrumentCatalogue.Kind.FM_VOICE;
+        var plain = InstrumentCatalogue.Recipe.plain();
+        String stock = builder.variant(builder.asset(kind, "Stock", bytes), "Stock", plain,
+                ReconstructionCatalogueFixture.stock());
+        bytes[1] ^= 3;
+        String asset = builder.asset(kind, "Pulse", bytes);
+        String custom = builder.variant(asset, "Pulse", plain, null);
+        String otherGame = builder.variant(asset, "Classic", plain, TargetGame.S2, null);
+        String psg = builder.variant(builder.asset(InstrumentCatalogue.Kind.PSG_VOLUME,
+                "Local envelope", new byte[]{1, 4, 8, (byte) 0x80}), "Local envelope", plain, null);
+        Path index = dir.resolve("index.json"), midi = dir.resolve("notes.mid"), wav = dir.resolve("pulse.wav");
+        var full = builder.build();
+        full.save(index);
+        var catalogue = InstrumentCatalogue.openReconstruction(index, TargetGame.S3K);
+        assertEquals(List.of(stock), catalogue.variants().stream().map(InstrumentCatalogue.Variant::id).toList());
+        assertTrue(catalogue.stockVariant(custom, TargetGame.S3K).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> catalogue.match(otherGame));
+        assertThrows(IllegalArgumentException.class, () -> catalogue.match(psg));
+        assertThrows(IllegalArgumentException.class, () -> catalogue.match(asset));
+        assertArrayEquals(bytes, catalogue.match(custom).asset().bytes());
+
+        // Give the matcher the exact sound of the custom patch.
+        writeMidi(midi, true);
+        WaveFile.render(ProjectCompiler.compileWithAssets(CataloguePlayback.matchProbe(full, custom, 60, 26)), wav, 120);
+        Path work = dir.resolve("work"), file = work.resolve("arrangement.smps.json");
+        cli("reconstruct", "run", midi.toString(), wav.toString(), index.toString(), work.toString(),
+                "--fm-only", "--lane-policy-preset", "off");
+        assertTrue(ProjectFiles.load(file).project().voices().stream().noneMatch(v -> v.id().equals(asset)));
+        assertEquals(List.of(stock), ReconstructionReview.stockVoices(work).stream()
+                .map(ReconstructionReview.StockVoice::id).toList());
+        var candidate = ReconstructionEditing.open(work).instruments().stream()
+                .filter(i -> i.id().equals(custom)).findFirst().orElseThrow();
+        var solo = ReconstructionEditing.audition(work, java.util.Set.of("n-0-0-60"), candidate);
+        assertEquals(asset, solo.project().sequences().getFirst().voiceId());
+        add(work, """
+                {"id":"pulse","op":"noteVoicing","reason":"Keep the square lead","laneType":"FM",
+                 "instrument":"%s","gain":0.8,"noteIds":["n-0-0-60"]}
+                """.formatted(custom), true);
+        var voice = ProjectFiles.load(file).project().voices().stream()
+                .filter(v -> v.id().equals(asset)).findFirst().orElseThrow();
+        assertNull(voice.origin());
+        assertEquals(original.size(), voice.bytes().size());
+        for (int i = 0; i < bytes.length; i++) assertEquals(Byte.toUnsignedInt(bytes[i]), voice.bytes().get(i));
+        byte[] rendered = Files.readAllBytes(work.resolve("render.wav"));
+        cli("reconstruct", "run", "--from", "transcribe", work.toString(), "--keep-voicing");
+        assertArrayEquals(rendered, Files.readAllBytes(work.resolve("render.wav")));
     }
 
     @Test void studioVoiceAndNoteScopesReplayWithScoreEdits(@TempDir Path dir) throws Exception {
