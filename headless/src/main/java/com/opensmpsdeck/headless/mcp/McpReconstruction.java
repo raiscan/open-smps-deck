@@ -51,6 +51,7 @@ final class McpReconstruction {
             field("wholePartVoices", "boolean", "Use one FM patch per part").optional(),
             field("audioRefine", "boolean", "Use audio pitch refinement").optional(),
             field("noStemTemplateNotes", "boolean", "Skip automatic recovered stem notes (still report candidates). Fresh runs only").optional(),
+            field("noNoteRecovery", "boolean", "Preserve written rests and attacks by disabling automatic note recovery. Fresh runs only").optional(),
             field("candidates", "string", "Absolute external note candidates JSON path").optional(),
             field("leadPart", "integer", "Prefer this MIDI part as the song-wide lead. Fresh runs only").optional(),
             field("harmonyMaxHz", "number", "Harmony attack cap, 0 to disable").optional(),
@@ -243,7 +244,7 @@ final class McpReconstruction {
         if (args.has("options")) {
             var options = args.getAsJsonObject("options");
             options(cli, options, "target", "drumKit", "drumSource", "seconds", "name", "ticksPerBeat", "keepOctaves", "fmOnly", "wholePartVoices",
-                    "audioRefine", "noStemTemplateNotes", "leadPart", "harmonyMaxHz", "estimateTempo", "tempo",
+                    "audioRefine", "noStemTemplateNotes", "noNoteRecovery", "leadPart", "harmonyMaxHz", "estimateTempo", "tempo",
                     "barOffset", "steadyTempo", "audioRepeats", "transcriber", "transcriberDevice", "drumDetector",
                     "refitLevels", "keepVoicing", "overwriteDetached", "lanePolicyPreset", "policyDecisions");
             if (options.has("transcriberFor")) for (var entry : options.getAsJsonObject("transcriberFor").entrySet()) {

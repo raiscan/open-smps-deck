@@ -61,6 +61,10 @@ public final class ReconstructionEditing {
             };
             if (type != null) options.add(new Instrument(type, variant.id(), variant.name()));
         }
+        if (catalogue != null) for (var patch : catalogue.manualFmVoices()) {
+            options.add(new Instrument(ReconstructionLaneType.FM, patch.variant().id(),
+                    "Custom FM · " + patch.variant().name()));
+        }
         instruments = options.stream().sorted(Comparator.comparing(Instrument::name, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(Instrument::id)).toList();
     }

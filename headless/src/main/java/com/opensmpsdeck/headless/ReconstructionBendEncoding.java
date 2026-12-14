@@ -88,7 +88,17 @@ final class ReconstructionBendEncoding {
         Fit ramp = !modulated ? measure(ramp(pitch, detune, base, desired), voice, base, desired, profile) : null;
         // Prefer the more compact ramp when the scores differ by less than 10 cents.
         Fit best = ramp != null && (steps == null || ramp.rmseCents() <= steps.rmseCents() + 10) ? ramp : steps;
-        if (best == null || best.rmseCents() > Math.min(90, flatError * .66)) return null;
+        double maxError = Math.min(90, flatError * .66);
+        if (best == null || best.rmseCents() > maxError) {
+            // A written trill can cross the same semitone dozens of times.
+            // Excursion alone underestimates its cost. Preserve compact fits,
+            // and retry only failed authored curves with a bounded step budget.
+            int expanded = Math.min(duration, 120);
+            if (bend.editReason() == null || bend.kind() == ReconstructionBends.Kind.SCOOP_IN
+                    || expanded <= limit) return null;
+            best = measure(steps(pitch, detune, base, desired, expanded), voice, base, desired, profile);
+            if (best == null || best.rmseCents() > maxError) return null;
+        }
         return modulated ? withVibrato(best, desired, vibrato, changes) : best;
     }
 

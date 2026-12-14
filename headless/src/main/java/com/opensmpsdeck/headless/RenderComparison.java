@@ -112,7 +112,7 @@ public final class RenderComparison {
             var name = comparisons.isEmpty() ? "proposal-ab.wav" : "proposal-ab-" + (comparisons.size() + 1) + ".wav";
             var path = work.resolve(name);
             long frame = (long) at * STEREO_FRAMES_PER_PRESENTATION;
-            var result = write(work.resolve("built.wav"), work.resolve("render.wav"), path, range, frame, clock);
+            var result = write(work.resolve("built.wav"), work.resolve("render.wav"), path, range, frame, clock, 0);
             comparisons.add(new Result(path.toString(), List.of("built", "with-proposals"), result.splitSeconds(),
                     result.renderGain(), result.referenceGain(), result.levelMatched(), result.sourceStart(),
                     result.sourceEnd(), result.projectStart(), result.projectEnd(), result.startTick(), result.endTick()));
@@ -123,7 +123,10 @@ public final class RenderComparison {
     private static Result export(Path render, Path reference, Path output, WaveFile.Range range, long referenceStart,
                                  ReconstructionTimeMap timeline, double sourceEnd, boolean stretch, boolean mp3)
             throws IOException {
-        if (!stretch && !mp3) return write(render, reference, output, range, referenceStart, timeline);
+        long endFrame = (long) range.end() * STEREO_FRAMES_PER_PRESENTATION;
+        int roundingFrames = Math.clamp(endFrame - Math.round(timeline.project(sourceEnd) * SAMPLE_RATE),
+                0, STEREO_FRAMES_PER_PRESENTATION / 2);
+        if (!stretch && !mp3) return write(render, reference, output, range, referenceStart, timeline, roundingFrames);
         Path scratch = Files.createTempDirectory(output.toAbsolutePath().getParent(), ".render-compare-");
         Path warped = scratch.resolve("reference.wav"), wav = scratch.resolve("pair.wav"), encoded = scratch.resolve("pair.mp3");
         try {
@@ -135,7 +138,7 @@ public final class RenderComparison {
                 reference = warped;
                 referenceStart = 0;
             }
-            var result = write(render, reference, mp3 ? wav : output, range, referenceStart, timeline);
+            var result = write(render, reference, mp3 ? wav : output, range, referenceStart, timeline, roundingFrames);
             if (mp3) {
                 FfmpegAudio.encode(wav, encoded, true);
                 Files.move(encoded, output);
@@ -150,13 +153,13 @@ public final class RenderComparison {
     }
 
     private static Result write(Path render, Path reference, Path output, WaveFile.Range range, long referenceStart,
-                                ReconstructionTimeMap timeline) throws IOException {
+                                ReconstructionTimeMap timeline, int roundingFrames) throws IOException {
         validateRange(range);
         if (referenceStart < 0) throw new IllegalArgumentException("Range starts before the aligned reference");
         int frames = range.count() * STEREO_FRAMES_PER_PRESENTATION;
         long start = (long) range.start() * STEREO_FRAMES_PER_PRESENTATION;
-        float[] a = ReferenceAudio.stereoRange(render, SAMPLE_RATE, start, frames);
-        float[] b = ReferenceAudio.stereoRange(reference, SAMPLE_RATE, referenceStart, frames);
+        float[] a = ReferenceAudio.comparisonRange(render, start, frames, roundingFrames);
+        float[] b = ReferenceAudio.comparisonRange(reference, referenceStart, frames, roundingFrames);
         var match = PhraseAudio.write(output, range.count(), a, b);
         return new Result(output.toString(), List.of("render", "reference"), frames / (double) SAMPLE_RATE,
                 match.renderGain(), match.referenceGain(), match.matched(), timeline.source(range.start() / 60.0),

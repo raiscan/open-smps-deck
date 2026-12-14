@@ -15,6 +15,29 @@ import static org.junit.jupiter.api.Assertions.*;
 class ReferenceAudioTest {
     @TempDir Path folder;
 
+    @Test void comparisonKeepsTheLastPartialTickWithoutAcceptingLongerRequests() throws Exception {
+        // 160 ms is 9.6 ticks. Both halves should contain 10 ticks,
+        // including 320 silent output frames after the end of the music.
+        var data = littleEndian(2 * 2560);
+        while (data.hasRemaining()) data.putShort((short) 8192);
+        var ref = wave("ref.wav", 1, 1, 16_000, 16, data.array(), false);
+        var output = folder.resolve("pair.wav");
+        var result = RenderComparison.run(folder, ref, ref, output, 0, .16, "source", null);
+        assertEquals(10, result.endTick());
+        assertEquals(10 / 60.0, result.splitSeconds());
+        var pair = ReferenceAudio.stereoRange(output, 48_000, 0, 16_000);
+        for (int i : new int[]{0, 8000}) {
+            assertEquals(.25f, pair[(i + 7679) * 2], 1e-4f);
+            assertEquals(0f, pair[(i + 7680) * 2]);
+            assertEquals(0f, pair[(i + 7999) * 2 + 1]);
+        }
+        assertThrows(IOException.class, () -> ReferenceAudio.stereoRange(ref, 48_000, 0, 8000));
+        assertThrows(IOException.class, () -> RenderComparison.run(folder, ref, ref,
+                folder.resolve("too-long.wav"), 0, .161, "project", null));
+        assertThrows(IOException.class, () -> RenderComparison.run(folder, ref, ref,
+                folder.resolve("offset.wav"), .05, .16, "project", -.001));
+    }
+
     @Test void seeksOnlyTheRequestedFloatFramesAndAveragesStereo() throws Exception {
         int rate = 8_000;
         var data = littleEndian(rate * 8 * 6);

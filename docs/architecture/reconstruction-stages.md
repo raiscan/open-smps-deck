@@ -505,14 +505,19 @@ removes only the selected proposals. See the
 | `arpeggio` | `noteIds` or `span` with `part` and optional pitch bounds. `rate` is 1–127 driver ticks per step (default 2). `order` is `up`, `down`, or `up-down` (default `up`). | `allocate` |
 | `chordInstrument` | Same selectors as `arpeggio`. Replaces the selected chord with a catalogue-derived multi-carrier FM voice. | `allocate` |
 | `voiceEdit` | A `voiceEdit` object with the fields of a [voice journal entry](#identify-and-assign-voices), including its own `op` and `voiceId`. The outer intent supplies `id` and `author`. The voices stage replays these after `voice-edits.json`. | `voices` |
-| `noteVoicing` | `noteIds` and at least one of `instrument` with `laneType`, `vibrato` with native F0 fields, `vibratoEnvelope` for staged S3K vibrato, or `modulationOff: true`. Instrument IDs use the same catalogue and named noise presets as voice assignments. An instrument can carry `gain` (above 0, up to 4), which replaces the lane gain on those notes. Vibrato here requires FM. | `assemble` |
+| `noteVoicing` | `noteIds` and at least one of `instrument` with `laneType`, `pan`, `vibrato` with native F0 fields, `vibratoEnvelope` for staged S3K vibrato, or `modulationOff: true`. Instrument IDs use the same catalogue and named noise presets as voice assignments. An instrument can carry `gain` (above 0, up to 4), which replaces the lane gain on those notes. Pan and vibrato require FM. | `assemble` |
 | `layer` | `noteIds`, point `selector` or `selectors`, or `span` with `part` and optional `pitchMin`, `pitchMax` and `fromRole` filters. Set `mode` to `echo`, `chorus`, `double` or `off`. Copies require `laneType` (`FM` or `PSG`). | `assemble` |
 
 At assembly, `noteVoicing` resolves each ID on its current chip, reports
 missing or incompatible targets in the edit results, and applies the latest
-instrument and modulation independently. A compatible note-scoped instrument
+instrument, pan and modulation independently. A compatible note-scoped instrument
 overrides the source voice instrument. A per-note lane pin can take the note
 to a different chip, where the voice's instrument is inapplicable.
+
+Set `pan` to `left`, `right` or `center` (both outputs) on a dry FM note
+or on an FM `layer`. Dry and copied positions are independent. The anchor
+sets the position for a shared FM chord. Unpanned attacks default to centre.
+Trace and layer results include `pan` for off-centre placements.
 
 A `layer` consumes a free channel for the copy's full gate. The latest
 layer intent for each selected note takes precedence over lane policies.

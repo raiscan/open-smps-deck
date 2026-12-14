@@ -49,6 +49,7 @@ java -jar "$CLI" catalog search s2-instruments.json --target s2 --kind fm-voice
 java -jar "$CLI" catalog show s2-instruments.json "$variant_id" --brief
 java -jar "$CLI" catalog audition s2-instruments.json "$variant_id" audition.wav
 java -jar "$CLI" catalog match s2-instruments.json excerpt.wav --target s2 --kind fm-voice
+java -jar "$CLI" catalog match-fm mixed-instruments.json lead.wav --target s3k --notes '60@1.10+0.25,72@3.40+0.18' --volume 114
 ```
 
 Repeat `--rom` to index several games together. Use `--rips DIRECTORY` to
@@ -68,9 +69,52 @@ PSG envelopes, and DAC variants. Older indexes remain S3K catalogues.
 
 Each successful operation writes versioned JSON. See the
 [instrument catalogue guide](../docs/architecture/instrument-catalogue.md#first-pass-in-use)
-for formats and Studio deployment. MCP `catalog_search` and
-`catalog_audition` accept the same optional `target` field
+for formats and Studio deployment. MCP `catalog_search`,
+`catalog_audition` and `catalog_match_fm` accept the same optional `target` field
 (`s1`, `s2`, or `s3k`).
+
+### Compare FM patches across a phrase
+
+Use `catalog match-fm` for a part whose pitch is already known. Pick
+one to eight isolated notes from the line in the source WAV. Include
+the same pitch played both ways if you hear a change of colour. Each `MIDI@START+DURATION`
+entry gives the pitch, start in seconds and length in seconds (0.05–1.5).
+Avoid bends and overlapping notes in these windows. A pitch one octave
+above a quiet fundamental can be its second harmonic.
+
+The matcher plays each distinct eligible raw patch through the target
+driver, using the requested register and track volume (0–127, default
+127). It compares the relative power of up to 12 harmonics, the share of
+the spectrum near those harmonics, and the levels at the start and end
+relative to the whole note. Absolute level is reported as `rmsDb`.
+Lower `distance` means a closer match across the selected notes.
+Use `--limit` to change the shortlist size (default five) and
+`--role` or `--source` to narrow the candidates. MCP `catalog_match_fm`
+takes `catalogue`, `wav`, `notes` and the same optional fields.
+
+When a pair of patches fits better than any single patch, the report
+includes `twoVoices`. Its `assignments` follow the input notes in order.
+Each gives the chosen variant, its `distance` on that note and the
+second patch's `otherDistance`. The pair's `improvement` is the decrease
+in mean distance from the best single patch. The comparison uses all
+eligible patches even with `--limit 1` and reuses the same chip renders.
+One note, one eligible patch or a tie leaves the field absent.
+
+Use the result to choose passages for listening. A small advantage can
+come from different registers, stem leakage or articulation. Check for
+the same change in the next phrase before assigning the patches. A pair
+can alternate on one FM lane without spending a second channel.
+
+Audition promising patches in the arrangement. A catalogue audition
+can include extra commands from the original recipe. The comparison and
+an explicit FM note assignment use the patch itself. For a new patch,
+scan a private directory of playable Studio projects alongside the
+game's stock catalogue sources before starting the reconstruction.
+Choose **Custom FM** in the instrument list or put the exact
+`variantId` in a `noteVoicing` edit's `instrument` field with
+`"laneType":"FM"`. Custom patches are available for explicit choices
+and stay out of automatic stock matching. A non-stock classification
+does not establish ownership or permission to distribute a patch.
 
 ## Reference audio and review notes
 
@@ -130,7 +174,9 @@ level-matched reference after the render. A warped run uses its saved
 `reference-steady.wav`. Use `--render WAV` for a replacement project-time
 render, or `--reference WAV` for another aligned source-time reference.
 Use an `.mp3` output with ffmpeg installed. The JSON result gives the
-split point, both gains, and the bounds on both clocks.
+split point, both gains, and the bounds on both clocks. If the recording
+ends partway through a tick and the requested end rounds up, the last
+fraction of that tick is padded with silence.
 
 A native cue can restore a previous project's live state. Pass
 `--previous-project prior.json --previous-frames N` together on
@@ -1500,6 +1546,20 @@ harmony with `audio-template` provenance. Use `--no-stem-template-notes`
 on a fresh run (MCP `options.noStemTemplateNotes`) to suppress those
 automatic insertions.
 
+For an already scored line, use `--no-note-recovery` on the initial
+`reconstruct transcribe` or `reconstruct run` (MCP
+`options.noNoteRecovery`). The setting survives replays. It keeps
+repeat analysis and stem evidence available while suppressing generic
+repeat corrections, automatic lead additions and extensions, fast runs,
+retriggers, stem insertions and automatic bend joins. With this setting,
+`--audio-refine` still analyses effects but skips pitch splits and gap
+fills. Explicit edits and repeat policies still apply. The option
+does not reserve channels, change the timing grid or disable normal
+arrangement decisions. To keep written octave doubles and avoid
+harmony thinning and automatic layers, also use `--keep-octaves`,
+`--harmony-max-hz 0` and `--lane-policy-preset off`. Inspect the
+allocation and compare the rendered parts with the source.
+
 Use the proposal commands above to list, preview, accept or reject entries.
 Acceptance takes effect on a rebuild from `transcribe`. Retranscription
 refreshes the pending detector queue and keeps accepted edits and
@@ -1533,6 +1593,25 @@ or Studio **Selection → Layer**. Choose echo, chorus, double or off, then
 rebuild from `assemble`. The selected notes' layer intents override the
 preset. Inspect `report.json.noteLayers` for applied and skipped copies.
 
+### FM panning
+
+Use `pan` on a `noteVoicing` edit to place the dry FM note, and on a
+`layer` edit to place its FM copy. Each takes `left`, `right` or `center`
+(both outputs). For example, move a response to the opposite side of the
+lead with these two edits.
+
+```json
+[
+  {"id":"call","reason":"Place the call on the left","op":"noteVoicing","noteIds":["LEAD_ID"],"pan":"left"},
+  {"id":"reply","reason":"Answer on the right","op":"layer","noteIds":["LEAD_ID"],"mode":"echo","laneType":"FM","delayFrames":12,"attenuation":11,"pan":"right"}
+]
+```
+
+Omit `laneType` for a pan-only `noteVoicing` edit. The next unpanned
+attack returns to centre. A copy still needs a spare lane for its whole
+gate. Rebuild from `assemble` and check `trace` for the dry and copied
+positions. PSG has no independent stereo control.
+
 ### Staged vibrato
 
 On an allocated S3K FM note, a `noteVoicing` edit can set
@@ -1542,6 +1621,11 @@ The opening is flat. These offsets are driver ticks from the note attack.
 A zero-depth stage stops vibrato. Submit the edit with `reconstruct edit`
 or MCP `reconstruct_edit` and rebuild from `assemble`. Use `trace` or
 `describe` to check the assembled stages.
+
+For a trill that runs through a single sustained FM note, write the turns
+as `bend` points. When the compact fit fails the pitch error check, the
+encoder retries an authored curve with up to 120 steps. Inspect the
+reported fit and compiled size when using many such turns.
 
 Run `reconstruct vibrato-review WORK_DIR [--part ID] [--propose]` or
 `reconstruct_vibrato_review` over MCP to detect delayed or changing vibrato

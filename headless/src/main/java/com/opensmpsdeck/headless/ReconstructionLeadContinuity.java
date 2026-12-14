@@ -73,15 +73,17 @@ final class ReconstructionLeadContinuity {
     private final Map<String, ReconstructionLeadAudio.Evidence> evidence;
     private final Map<String, Double> accents;
     private final boolean fastRunsOff;
+    private final boolean recoverNotes;
 
     private ReconstructionLeadContinuity(Map<Integer, Stem> stems, ReconstructionTimeMap timeline,
                                          Map<String, ReconstructionLeadAudio.Evidence> evidence,
-                                         Map<String, Double> accents, boolean fastRunsOff) {
+                                         Map<String, Double> accents, ReconstructionStages.Inputs inputs) {
         this.stems = stems;
         this.timeline = timeline;
         this.evidence = evidence;
         this.accents = accents;
-        this.fastRunsOff = fastRunsOff;
+        recoverNotes = inputs.recoverNotes();
+        fastRunsOff = !recoverNotes || Boolean.TRUE.equals(inputs.fastRunsOff());
     }
 
     static ReconstructionLeadContinuity analyze(ReconstructionStages.Score score, List<Note> notes) throws IOException {
@@ -118,7 +120,7 @@ final class ReconstructionLeadContinuity {
                 }
             }
         }
-        return new ReconstructionLeadContinuity(stems, timeline, evidence, accents, Boolean.TRUE.equals(score.inputs().fastRunsOff()));
+        return new ReconstructionLeadContinuity(stems, timeline, evidence, accents, score.inputs());
     }
 
     Map<String, ReconstructionLeadAudio.Evidence> evidence() { return evidence; }
@@ -196,7 +198,7 @@ final class ReconstructionLeadContinuity {
     }
 
     List<Decision> legato(List<Decision> decisions, BiPredicate<Decision, Note> permitted) {
-        if (stems.isEmpty()) return decisions;
+        if (!recoverNotes || stems.isEmpty()) return decisions;
         var result = new ArrayList<>(decisions);
         int previous = -1;
         for (int i = 0; i < decisions.size(); i++) {
@@ -248,6 +250,7 @@ final class ReconstructionLeadContinuity {
     }
 
     List<Decision> repair(List<Decision> decisions, BiPredicate<Decision, Note> permitted, Set<String> fixedGates) {
+        if (!recoverNotes) return decisions;
         var edited = new HashMap<String, Decision>();
         var extra = new ArrayList<Decision>();
         var ids = new HashSet<String>();

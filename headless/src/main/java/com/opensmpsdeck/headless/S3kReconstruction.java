@@ -67,9 +67,9 @@ final class S3kReconstruction {
     record CopyWindow(String lane, int startTick, int endTick) {}
 
     record VoicedGate(String id, String lane, int pitch, int startTick, int endTick, String evidence,
-                      List<ReconstructionEditing.VibratoSegment> vibratoEnvelope) {
+                      List<ReconstructionEditing.VibratoSegment> vibratoEnvelope, String pan) {
         VoicedGate(String id, String lane, int pitch, int startTick, int endTick, String evidence) {
-            this(id, lane, pitch, startTick, endTick, evidence, null);
+            this(id, lane, pitch, startTick, endTick, evidence, null, null);
         }
 
         VoicedGate(String id, String lane, int pitch, int startTick, int endTick) {
@@ -88,6 +88,7 @@ final class S3kReconstruction {
         int detune;
         ReconstructionVoicing.PsgPercussion hatClock;
         int volumeFloor;
+        ReconstructionNoteVoicing.Pan pan = ReconstructionNoteVoicing.Pan.center;
         boolean assignedInstrument;
         ReconstructionVoicing.Copy copy;
         boolean chord;
@@ -413,7 +414,7 @@ final class S3kReconstruction {
             throws java.io.IOException {
         return arrangeAllocated(name, ticksPerBeat, frames, score, allocation, structure, catalogue, matches,
                 echoes, voicing, copies, bends, scopes, origins, scopedDrumGains, layout, assignments, sourceInstruments,
-                policies, levels, layers, fmOnly, policyDecisions, profile, Performance.FULL);
+                policies, levels, layers, fmOnly, policyDecisions, profile, Performance.FULL, Map.of());
     }
 
     record Performance(Integer soloPart, Map<String, Double> gains) {
@@ -432,7 +433,7 @@ final class S3kReconstruction {
                                    Map<String, ReconstructionVoicing.SourceSound> sourceInstruments,
                                    List<ReconstructionLanePolicies.Scoped> policies, ReconstructionLanePolicies.Levels levels,
                                    Map<String, ReconstructionLayers.Request> layers, boolean fmOnly, boolean policyDecisions,
-                                   TargetProfile profile, Performance performance)
+                                   TargetProfile profile, Performance performance, Map<String, ReconstructionNoteVoicing.Pan> pans)
             throws java.io.IOException {
         var candidates = new ArrayList<PolicySource>();
         var applied = new ArrayList<ReconstructionBendEncoding.Applied>();
@@ -531,7 +532,8 @@ final class S3kReconstruction {
                     var toneLane = isFm ? fm.get(ReconstructionAllocation.FM.indexOf(lane))
                             : psg.get(ReconstructionAllocation.PSG.indexOf(lane));
                     int extra = placeChord(chord, entry, part, voice, asset, settings, catalogue, toneLane,
-                            voices, envelopes, gates, assignment != null, psgOffset, profile, sectionGain);
+                            voices, envelopes, gates, assignment != null, psgOffset, profile, sectionGain,
+                            pans.getOrDefault(origin, ReconstructionNoteVoicing.Pan.center));
                     if (chord.arpeggio())
                         arpeggioExtraNoteBytes = extra + (arpeggioExtraNoteBytes == null ? 0 : arpeggioExtraNoteBytes);
                     continue;
@@ -556,6 +558,7 @@ final class S3kReconstruction {
                 var placed = new Placement(new Event(playedNote, start, start + duration,
                         tonePriority(part, note.pitch()), id, volume));
                 placed.noteId = origin;
+                if (isFm) placed.pan = pans.getOrDefault(origin, ReconstructionNoteVoicing.Pan.center);
                 placed.pitchedNoise = pitchedNoise;
                 placed.assignedInstrument = assignment != null;
                 if (voice != null) {
@@ -650,7 +653,8 @@ final class S3kReconstruction {
                 var layer = layers.get(origin);
                 if (layer != null && layer.settings().overridesAll()) placed.copy = null;
                 // Record after scoped gate overrides so the trace reports the voiced length.
-                gates.add(new VoicedGate(entry.note().id(), lane, note.pitch(), start, placed.end, null, envelope));
+                gates.add(new VoicedGate(entry.note().id(), lane, note.pitch(), start, placed.end, null, envelope,
+                        placed.pan.override()));
                 if (isFm) fm.get(ReconstructionAllocation.FM.indexOf(lane)).add(placed);
                 else psg.get(ReconstructionAllocation.PSG.indexOf(lane)).add(placed);
             }
@@ -733,7 +737,7 @@ final class S3kReconstruction {
                                   ReconstructionOverrides.Settings settings, InstrumentCatalogue catalogue,
                                   List<Placement> lane, Map<String, Voice> voices, Map<String, Envelope> envelopes,
                                   List<VoicedGate> gates, boolean assigned, int psgOffset, TargetProfile profile,
-                                  double sectionGain) {
+                                  double sectionGain, ReconstructionNoteVoicing.Pan pan) {
         int start = anchor.startTick(), end = anchor.endTick();
         boolean fm = anchor.lane().startsWith("FM");
         if (!assigned && settings != null && settings.variantId() != null) {
@@ -766,9 +770,11 @@ final class S3kReconstruction {
                 int detune = pitchedNoise ? ReconstructionPitchedNoise.detune(member.pitch(), profile) : 0;
                 var placement = chordPlacement(note, pitch, step.start(), step.end(), id, level, detune);
                 placement.noteId = member.id();
+                placement.pan = pan;
                 placement.pitchedNoise = pitchedNoise;
                 lane.add(placement);
-                gates.add(new VoicedGate(member.id(), anchor.lane(), member.pitch(), step.start(), step.end(), label));
+                gates.add(new VoicedGate(member.id(), anchor.lane(), member.pitch(), step.start(), step.end(),
+                        label, null, pan.override()));
                 bytes += noteBytes(step.end() - step.start());
             }
             return bytes - noteBytes(end - start);
@@ -782,7 +788,7 @@ final class S3kReconstruction {
             active.add(i);
             int release = Math.min(member.endTick(), end);
             releases.add(release);
-            gates.add(new VoicedGate(member.id(), anchor.lane(), member.pitch(), start, release, label));
+            gates.add(new VoicedGate(member.id(), anchor.lane(), member.pitch(), start, release, label, null, pan.override()));
         }
         for (int release : releases) {
             var patch = ReconstructionChords.patch(asset.name(), source, tuning, active);
@@ -791,6 +797,7 @@ final class S3kReconstruction {
             int floor = ReconstructionEcho.fmVolumeFloor(patch.bytes()::get, profile);
             var placement = chordPlacement(note, tuning.note(), start, release, id, Math.max(level, floor), tuning.detune());
             placement.noteId = anchor.note().id();
+            placement.pan = pan;
             lane.add(placement);
             start = release;
             active.removeIf(i -> chord.members().get(i).endTick() <= release);
@@ -986,6 +993,7 @@ final class S3kReconstruction {
         int floor = ReconstructionEcho.fmVolumeFloor(patch, profile);
         int volume = fmLayerVolume(baseVolume, floor, settings.attenuation());
         var layer = new Placement(new Event(note, start, end, dry.event.priority(), voice.id(), volume));
+        layer.pan = settings.pan();
         layer.detune = Math.clamp(detune + settings.detune(), -128, 127);
         layer.vibrato = vibrato;
         placeLayerDecay(layer, settings, baseVolume, floor, start, end, true);
@@ -1597,6 +1605,7 @@ final class S3kReconstruction {
             var initial = notes.get(start).attackTone();
             String activeAsset = initial.asset();
             int volume = initial.volume();
+            var pan = ReconstructionNoteVoicing.Pan.center;
             int detune = 0;
             ReconstructionVoicing.Vibrato vibrato = null;
             boolean bendModulation = false;
@@ -1616,6 +1625,10 @@ final class S3kReconstruction {
                 }
                 Tone attack = placement.attackTone();
                 emitTone(commands, offset, selectAsset, activeAsset, volume, attack);
+                if (fm && pan != placement.pan) {
+                    pan = placement.pan;
+                    commands.add(new CommandEvent("pan-" + offset, offset, NativeCommand.PAN, List.of(pan.value)));
+                }
                 activeAsset = attack.asset();
                 volume = attack.volume();
                 var pitchProgram = placement.vibratoEnvelope == null ? placement.bend : placement.vibratoEnvelope;

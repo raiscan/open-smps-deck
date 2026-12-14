@@ -180,7 +180,7 @@ for stem in stems:
             reconstruct_audition reconstruct_vibrato_review reconstruct_vocal_review reconstruct_vocal_render reconstruct_part_render reconstruct_trace reconstruct_trace_diff reconstruct_view reconstruct_branch reconstruct_edit reconstruct_sections reconstruct_voices
             artifact_read artifact_write project_validate project_export reconstruct_rerun package_validate package_inspect rom_patch
             render_clip render_compare notes_list notes_add notes_resolve reference_add
-            catalog_search catalog_audition bench_compare rom_list rom_set
+            catalog_search catalog_audition catalog_match_fm bench_compare rom_list rom_set
         """.split())
         assert {tool["name"] for tool in tools} == expected
         for tool in tools:
@@ -213,6 +213,10 @@ for stem in stems:
         audition = rpc.call("catalog_audition", catalogue=inputs["catalogue"], variant=variant, target="s3k",
                             workDir=root, output=root / "audition.wav")
         assert "loudness" in audition, audition
+        phrase = rpc.call("catalog_match_fm", catalogue=inputs["catalogue"], wav=inputs["wav"],
+                          notes="67@0+0.12,69@0.5+0.15", target="s3k", volume=114, limit=1)
+        assert phrase["volume"] == 114
+        assert len(phrase["matches"]) == 1 and len(phrase["matches"][0]["sounds"]) == 2, phrase
         download = root / "download"
         download.mkdir()
         shutil.copyfile(inputs["midi"], download / "suno.mid")
@@ -269,7 +273,9 @@ for stem in stems:
         arranged = root / "arranged-parts"
         rpc.call("reconstruct_run", workDir=arranged,
                  inputs={**inputs, "stems": {"0": inputs["wav"]}},
-                 options={"tempo": 120, "lanePolicyPreset": "off"})
+                 options={"tempo": 120, "lanePolicyPreset": "off", "noNoteRecovery": True})
+        saved_score = rpc.call("artifact_read", workDir=arranged, artifact="score")["value"]
+        assert saved_score["inputs"]["noteRecoveryOff"] is True
         rules = {"partChips": [{"part": 0, "chip": "FM", "lanes": ["FM3"]}],
                  "polyphony": [{"part": 0, "maxVoices": 1}],
                  "sectionFit": [{"part": 0, "maxJumpDb": 3}]}

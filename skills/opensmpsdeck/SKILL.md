@@ -20,7 +20,7 @@ the selected game. Build one from a verified ROM with
 (substitute `s2` or `s3k` for the other games). Omit `--rom` to use the
 path set by `rom set`. Use `catalog search --target` to browse the game's
 variants. `catalog audition` uses the variant's driver. MCP
-`catalog_search` and `catalog_audition` take an optional `target` field.
+`catalog_search`, `catalog_audition` and `catalog_match_fm` take an optional `target` field.
 If the S3K layering preset adds an incompatible envelope on a classic
 target, use `--lane-policy-preset off` on the fresh reconstruction.
 Portable and mod exports default to the saved project target.
@@ -228,6 +228,12 @@ java -jar "$jar" reconstruct view "$work" --start 12 --end 14 --sections \
   the effective hierarchy. Pass an ID or unique name to `view --section`
   or `render-compare --section`. Studio can loop, rename, resize, split
   or merge sections by interacting with their bands.
+- **Hand-scored MIDI** can contain intentional gaps or variations between
+  repeats. Use `--no-note-recovery` on a fresh staged run (MCP
+  `options.noNoteRecovery`) to suppress automatic note additions, splits,
+  joins and lead extensions. Use `--keep-octaves`, `--harmony-max-hz 0`
+  and `--lane-policy-preset off` where the written arrangement already
+  accounts for doubling, density and layers. Check allocation for drops.
 - **Stem templates** record suspected missed notes in
   `stem-template-candidates.json`. Review the strongest entries in the
   `audio-template` proposal group. Strong independent attacks can also
@@ -363,10 +369,15 @@ lists field names, selector rules and rebuild stages.
 | --- | --- |
 | Fix or reshape attacks | `insertNote`, `deleteNote`, `setNote`, `splitNote`, `retrigger`, `mergeNotes` |
 | Route a line or register | `transpose` (signed `semitones` and `noteIds`), `setRole`, `swapRoles`, `pinLane` with a lane or `laneType`, `unmerge` |
-| Shape articulation and level | `bend`, `glide`, `noteVoicing` for instrument or vibrato overrides, `setVelocity` |
+| Shape articulation and level | `bend`, `glide`, `noteVoicing` for instrument, FM pan or vibrato overrides, `setVelocity` |
 | Layer selected attacks | `layer` with `echo`, `chorus`, `double` or `off` |
 | Fit stacked tones | `arpeggio`, `chordInstrument` |
 | Change a voice in a reviewable batch | `voiceEdit` |
+
+For a stereo call and response, set `pan` on the dry FM `noteVoicing`
+and its FM `layer` independently. Choose `left`, `right` or `center`.
+Omit `laneType` on a pan-only `noteVoicing`. Check the applied layer and
+both positions in `trace`. PSG has no independent pan.
 
 For staged vibrato on an allocated S3K FM note, propose a `noteVoicing`
 edit with `vibratoEnvelope`. Each segment has `startOffset` in project
@@ -535,12 +546,32 @@ game…** once the ROM verifies. [Test in game guide](../../docs/user-guide/14-t
   doubling across lanes. Solo the lanes and check the compiled gates.
 - Judge balance perceptually. Use gated K-weighted LUFS for drum balance
   and treat RMS measurements as diagnostics.
-- Keep one instrument per source part by default, including line and chord
-  function voices.
+- If a lead disappears in the mix, render the same passage with
+  `render-project --solo FM1` and `render-project --mute FM1` at raw
+  gain. Follow the melody when it moves to a different lane. Listen for
+  simultaneous chord attacks and sustained notes in the same register.
+  Try a small local trim, then compare the full mixes at matched loudness.
+  Leave exposed notes alone if they already carry.
+- To choose an FM colour, compare short, isolated tones from the same
+  instrument across the range it plays. For example, run
+  `java -jar "$jar" catalog match-fm "$catalogue" "$stem" --notes '60@1.1+0.25,72@3.4+0.18' --volume 114`.
+  Each entry is MIDI pitch, start and duration in source seconds. Compare
+  the attack, sustain and harmonic balance of the top few results in
+  context. A loud octave partial can mask a quieter fundamental.
+  For a suspected instrument change, include repeated pitches from
+  both sides of it. Inspect `twoVoices.assignments` in input order and
+  listen to the corresponding notes in another repetition. If the
+  contrast holds up, group the note IDs by patch for `noteVoicing`.
+  Check the exported attacks and bank size after the voice changes.
+  For custom patches, scan the private project with `catalog scan --rips`
+  alongside the ROM, then pass the exact variant ID to `noteVoicing`.
 - Check the lead stem role or MIDI assignment in `import.json` before
   correcting the transcription.
-- Agents cannot hear the render. Produce short A/B clips so the human can
-  judge the change.
+- Prepare short, level-matched A/B clips for review. When audio input is
+  available, listen to the source, the chip render and the isolated
+  lanes. Check the pickup, a dense passage and the ending. A stem labelled
+  vocals can contain the main synth, and pitched sweeps can sit in drums.
+  Report what you heard separately from measurements.
 
 Package exports can warn about embedded ROM assets or retail song data.
 Keep flagged packages for personal use. Check CLI stderr or the MCP
