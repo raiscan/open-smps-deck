@@ -139,6 +139,48 @@ def carriage():
     return surface
 
 
+def undercarriage(c):
+    # A continuous frame blocks the passing skyline above the axles. Step
+    # the lower edge inwards so there is still daylight below the machinery.
+    polygon(c, [(2, 42), (187, 42), (182, 51), (156, 51), (153, 53),
+                (74, 53), (70, 50), (7, 50), (2, 46)], INK)
+    rect(c, 5, 43, 177, 3, BLUE)
+    rect(c, 7, 43, 173, 1, STEEL)
+    # Tender bogies, leaf springs and the tank between them.
+    for x in (6, 37):
+        rect(c, x, 44, 24, 5, INK)
+        rect(c, x+1, 45, 22, 2, STEEL)
+        rect(c, x+7, 47, 10, 1, BLUE)
+        rect(c, x+9, 48, 6, 1, BRASS)
+    rect(c, 29, 45, 9, 8, INK)
+    rect(c, 30, 46, 7, 5, BLUE)
+    rect(c, 30, 46, 7, 1, STEEL)
+    for x in (31, 35):
+        rect(c, x, 46, 1, 5, '617797')
+    # Cab steps and the trailing truck below the firebox.
+    rect(c, 63, 43, 10, 11, INK)
+    for y in (44, 48, 52):
+        rect(c, 64, y, 8, 1, BRASS)
+        rect(c, 64, y+1, 8, 1, BLUE)
+    rect(c, 74, 45, 16, 4, STEEL)
+    rect(c, 85, 46, 6, 4, BLUE)
+    for x in (12, 24, 43, 54, 80, 165, 177):
+        disc(c, x, 50, 5, INK)
+        disc(c, x, 50, 4, STEEL)
+        disc(c, x, 50, 3, BLUE)
+        disc(c, x, 50, 1, GOLD)
+    # Crosshead guides and the banded steam cylinder over the leading truck.
+    for y in (43, 48):
+        rect(c, 153, y, 15, 1, STEEL)
+    rect(c, 166, 42, 15, 7, INK)
+    rect(c, 167, 43, 13, 5, BLUE)
+    rect(c, 167, 43, 13, 2, STEEL)
+    rect(c, 169, 44, 9, 1, '8196aa')
+    for x in (168, 178):
+        rect(c, x, 43, 1, 5, BRASS)
+        rect(c, x, 43, 1, 2, GOLD)
+
+
 def locomotive():
     surface, c = layer(204, 56)
     # Tender, coal and deep red running board.
@@ -156,10 +198,7 @@ def locomotive():
     disc(c, 32, 30, 5, BRASS)
     disc(c, 32, 30, 4, '641f31')
     disc(c, 32, 30, 2, GOLD)
-    for x in (12, 24, 43, 54, 80, 165, 177):
-        disc(c, x, 50, 5, INK)
-        disc(c, x, 50, 3, STEEL)
-        disc(c, x, 50, 1, GOLD)
+    undercarriage(c)
     # Cab.
     rect(c, 66, 8, 33, 36, INK)
     rect(c, 68, 10, 29, 30, '8c3036')
@@ -213,7 +252,8 @@ def locomotive():
 
 
 def driving_wheels(c, x, y, angle):
-    dx, dy = round(5*math.cos(angle)), round(5*math.sin(angle))
+    crank_x, crank_y = 5*math.cos(angle), 5*math.sin(angle)
+    dx, dy = round(crank_x), round(crank_y)
     for i in range(3):
         a = x + i*22
         for r, col in ((10, INK), (9, 'ad5a42'), (8, 'e79d57'), (7, '141729')):
@@ -223,7 +263,16 @@ def driving_wheels(c, x, y, angle):
             u, v = 7*math.cos(theta), 7*math.sin(theta)
             line(c, [(a+.5-u, y+.5-v), (a+.5+u, y+.5+v)], 'b75138', 1.5)
         disc(c, a, y, 2, GOLD)
-    line(c, [(x+23+dx, y+dy), (x+59+dx, y)], 'acb4c6', 3)
+    # Project the 37-pixel connecting rod onto the cylinder axis before
+    # snapping either end to the pixel grid.
+    reach = math.sqrt(37**2 - crank_y**2)
+    slider = x + 22 + round(crank_x + reach)
+    rod = [(x+22+dx+.5, y+dy+.5), (slider+.5, y)]
+    rect(c, slider, y-1, x+67-slider, 2, 'acb4c6')
+    line(c, rod, INK, 4)
+    line(c, rod, 'acb4c6', 2)
+    rect(c, slider-1, y-2, 3, 4, BRASS)
+    rect(c, slider-1, y-2, 3, 1, GOLD)
     rect(c, x+dx, y+dy-1, 45, 3, '72443c')
     rect(c, x+dx, y+dy-1, 45, 1, LAMP)
     for i in range(3):

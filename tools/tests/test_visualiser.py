@@ -72,6 +72,23 @@ class SignalTest(unittest.TestCase):
                 load_stems(Path(tmp), 1.0, read_events(None))
 
 
+@unittest.skipUnless(importlib.util.find_spec('cairo'), 'requires Pycairo')
+class RailwayTest(unittest.TestCase):
+    def test_frame_blocks_scenery_down_to_the_axles(self):
+        from railway import locomotive
+        engine = locomotive()
+        engine.flush()
+        pixels = engine.get_data().cast('I')
+        stride = engine.get_stride() // 4
+        # Check opacity independently of the paint colours and wheel angle.
+        for y in range(42, 50):
+            self.assertTrue(all(pixels[y*stride+x] >> 24 == 255 for x in range(8, 182)),
+                            f'gap in the engine frame at row {y}')
+        # Leave clearance under the tender tank and cab steps.
+        for x in (33, 68):
+            self.assertEqual(pixels[55*stride+x] >> 24, 0)
+
+
 @unittest.skipUnless(importlib.util.find_spec('cairo') and shutil.which('ffmpeg')
                      and shutil.which('ffprobe'), 'requires Pycairo and FFmpeg')
 class RenderTest(unittest.TestCase):
