@@ -279,12 +279,15 @@ def driving_wheels(c, x, y, angle):
         disc(c, x+dx+i*22, y+dy, 1, GOLD)
 
 
-def smoke(c, x, y, t):
-    # Older puffs trail behind the train and thin out above the carriages.
+def smoke(c, x, y, t, motion=None):
+    # Puffs age in real time. Each trails by the distance travelled since
+    # emission, leaving a little wind and more vertical lift at a standstill.
+    now = motion(t) if motion else t
     for i in range(21, -1, -1):
         age = i + (t*7.5) % 1
-        a = round(x-7*age)
-        b = round(y - 2.19*age + .068*age**2 + 2*math.sin(1.6*age-t*4))
+        lost = age - 7.5*(now - motion(t - age/7.5)) if now < t else 0
+        a = round(x - 7*age + 6*lost)
+        b = round(y - 2.19*age + .068*age**2 - .65*lost + 2*math.sin(1.6*age-t*4))
         r = round(4+age*.5)
         alpha = .90 * (1-age/22)**1.45
         disc(c, a, b, r, 'b9a1cb', alpha)
@@ -293,7 +296,9 @@ def smoke(c, x, y, t):
 
 
 class Railway:
-    def __init__(self):
+    def __init__(self, duration, motion):
+        self.duration = duration
+        self.motion = motion
         self.sky = sky()
         self.ridges = mountains()
         self.town = village()
@@ -301,8 +306,9 @@ class Railway:
         self.engine = locomotive()
         self.image, self.ctx = layer(640, HEIGHT)
 
-    def frame(self, t, progress, beat):
+    def frame(self, t, beat):
         c = self.ctx
+        travel_time = self.motion(t)
         paste(c, self.sky, 0, 0)
         for i in range(17):
             x, y = (i*209+62) % 640, 19 + (i*71) % 25
@@ -310,27 +316,26 @@ class Railway:
             rect(c, x, y-2, 1, 5, LAMP, a)
             rect(c, x-1, y, 3, 1, LAMP, a)
         for image, speed in ((self.ridges, 3.5), (self.town, 15)):
-            x = -(round(t*speed) % image.get_width())
+            x = -(round(travel_time*speed) % image.get_width())
             paste(c, image, x, 0)
             if x + image.get_width() < 640:
                 paste(c, image, x + image.get_width(), 0)
-        engine_x = round(188 + 105*progress + 8*math.sin(t*.36))
-        rail_speed = 92
-        travel = round(t*rail_speed)
+        engine_x = round(188 + 105*(travel_time/self.duration) + 8*math.sin(travel_time*.36))
+        travel = travel_time * 92
         for x in range(engine_x-128, -129, -128):
             paste(c, self.coach, x, RAIL-43)
         head_x, head_y = engine_x+186, RAIL-26
         polygon(c, [(head_x, head_y), (head_x+119, head_y-17),
                     (head_x+119, head_y+19)], 'ffe484', .14 + beat*.055)
-        smoke(c, engine_x+160, RAIL-53, t)
+        smoke(c, engine_x+160, RAIL-53, t, self.motion)
         paste(c, self.engine, engine_x, RAIL-56)
-        driving_wheels(c, engine_x+100, RAIL-10, (t*rail_speed+engine_x)/10)
+        driving_wheels(c, engine_x+100, RAIL-10, (travel+engine_x)/10)
         glow(c, head_x, head_y, 22+beat*8, 'ffd56d', .7)
         rect(c, head_x-3, head_y-1, 5, 2, 'ffffe7')
         rect(c, 0, RAIL, 640, HEIGHT-RAIL, INK)
         rect(c, 0, RAIL, 640, 1, 'ffc276')
         rect(c, 0, RAIL+2, 640, 2, STEEL)
-        for x in range(-(travel % 16), 640, 16):
+        for x in range(-(round(travel) % 16), 640, 16):
             rect(c, x, RAIL+4, 11, 2, '4b3049')
         rect(c, 0, RAIL+7, 640, 1, '392745')
         return self.image

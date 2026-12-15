@@ -7,6 +7,7 @@ import cairo
 
 from ink import glow, gradient, line, paste, pen, polygon, rect, text
 from railway import Railway
+from signals import TrainMotion, closing_pulses
 
 GOLD = 'efbf74'
 IVORY = 'fff0c3'
@@ -249,14 +250,14 @@ def score_roll(c, channels, t, low, high):
 class Display:
     def __init__(self, scale, title, channels, duration):
         self.scale = scale
-        self.duration = duration
         self.channels = channels
         pitches = [e.pitch for s in channels.values() for e in s.part.events if e.pitch is not None]
         self.has_pitches = bool(pitches)
         self.low = min(24, min(pitches, default=24)//12*12)
         self.high = max(96, (max(pitches, default=95)//12+1)*12)
         self.background, self.cells = board(scale, title, channels['PSG3'].maximum > 12)
-        self.railway = Railway()
+        notes = (e for s in channels.values() if not s.drums for e in s.part.events if e.start < duration)
+        self.railway = Railway(duration, TrainMotion(closing_pulses(notes)))
         self.image = cairo.ImageSurface(cairo.FORMAT_RGB24, 1920*scale, 1080*scale)
 
     def frame(self, t, screen):
@@ -264,7 +265,7 @@ class Display:
         paste(c, self.background, 0, 0)
         c.scale(self.scale, self.scale)
         beat = self.channels['DAC'].level(t)
-        panorama = self.railway.frame(t, t/self.duration, beat)
+        panorama = self.railway.frame(t, beat)
         c.save()
         c.rectangle(0, 793, 1920, 287)
         c.clip()

@@ -5,6 +5,13 @@ noise and the YM2612 DAC follow separate recordings. The DAC also has a one-seco
 history of drum transients. The keyboard follows the written notes, and the
 locomotive headlamp follows the drum level.
 
+When a closing chord repeats progressively more slowly, the train brakes with
+the music and stops on the final attack. The wheels, track and passing scenery
+follow the same distance travelled. Steam keeps rising while the last note
+rings out. The renderer uses the timed pitches for this cue, so it also works
+when the drums drop out. It keeps cruising for a steady ending, a single
+long rest or a screen recording without pitched events.
+
 ## Make a movie
 
 Use JDK 25, the packaged headless JAR, Python 3.10 or newer, Pycairo and FFmpeg

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 import json
 import math
+from statistics import median
 import subprocess
 import sys
 import wave
@@ -62,6 +63,64 @@ def read_events(path):
                 raise ValueError(f'Expected MIDI pitch in {event}')
             parts[lane].append(Event(start, end, str(event.get('label', '')), pitch))
     return {lane: Part(events) for lane, events in parts.items()}
+
+
+def closing_pulses(events):
+    """Find a repeated harmony slowing into a final attack, on the recording clock."""
+    chords = {}
+    for e in events:
+        if e.pitch is not None:
+            chords.setdefault(e.start, set()).add(e.pitch)
+    starts = sorted(chords)
+    if len(starts) < 7:
+        return []
+
+    # The last chord can change. Allow the lead and bass to move or drop
+    # out as long as two pitches keep marking the same pulse underneath.
+    first = len(starts) - 2
+    common = chords[starts[first]]
+    while first > 0:
+        common = common & chords[starts[first-1]]
+        if len(common) < 2:
+            break
+        first -= 1
+    pulses = starts[first:]
+    gaps = [b-a for a, b in pairwise(pulses)]
+    # Allow one PAL or NTSC frame of jitter. A single rest or a change to
+    # half-time isn't a gradual slowdown.
+    if (len(gaps) < 6 or median(gaps[-3:]) < 1.6 * median(gaps[:3])
+            or any(a-b > .021 or b > 1.5*a for a, b in pairwise(gaps))):
+        return []
+    return pulses
+
+
+class TrainMotion:
+    """Distance in seconds of full-speed travel, independent of seek order and fps."""
+
+    def __init__(self, pulses):
+        self.times = pulses
+        if not pulses:
+            return
+        # Smooth the measured pace across adjacent intervals and integrate
+        # linear speed ramps. The last attack brings the wheels to rest.
+        period = median(b-a for a, b in pairwise(pulses[:4]))
+        self.speeds = [1.0]
+        for left, right in zip(pulses, pulses[2:]):
+            self.speeds.append(min(self.speeds[-1], 2*period/(right-left)))
+        self.speeds.append(0.0)
+        self.distance = [pulses[0]]
+        for i, (a, b) in enumerate(pairwise(pulses)):
+            self.distance.append(self.distance[-1] + (b-a)*(self.speeds[i]+self.speeds[i+1])/2)
+
+    def __call__(self, t):
+        i = bisect_right(self.times, t) - 1
+        if i < 0:
+            return t
+        if i == len(self.times)-1:
+            return self.distance[-1]
+        dt = t - self.times[i]
+        ramp = (self.speeds[i+1] - self.speeds[i]) / (self.times[i+1] - self.times[i])
+        return self.distance[i] + dt*(self.speeds[i] + ramp*dt/2)
 
 
 def decode(path):
