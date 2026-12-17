@@ -2,6 +2,7 @@ package com.opensmpsdeck.headless;
 
 import com.opensmpsdeck.project.CompiledProject;
 import com.opensmpsdeck.project.DacSample;
+import com.opensmpsdeck.project.DeckNames;
 import com.opensmpsdeck.project.Envelope;
 import com.opensmpsdeck.project.NativeProgram;
 import com.opensmpsdeck.project.Voice;
@@ -94,7 +95,8 @@ final class S3kDisasmEmitter {
             kit.readme.append("\nCopy the WAV files into `Sound/DAC`. Apply the three sections of `dac-setup.asm` ")
                     .append("to the Z80 bank selector table, the retail pointer macro, and the 68000 DAC bank area, respectively. ")
                     .append("Run the build script to regenerate the DPCM includes. ")
-                    .append("Use the OpenSMPSDeck disassembly-kit guide for driver layout, bank fit, and S3 loader sizing.\n");
+                    .append("Use the ").append(DeckNames.PRODUCT)
+                    .append(" disassembly-kit guide for driver layout, bank fit, and S3 loader sizing.\n");
         }
 
         var globals = S3kDisasmResources.globalVoices(kit, stock);

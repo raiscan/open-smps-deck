@@ -4,7 +4,7 @@
 
 AI music tools (Suno) and DAWs export songs as per-stem MIDI files plus rendered WAV stems. A typical Suno "stems" export contains paired `.mid`/`.wav` files per instrument group (Synth, Bass, Drums, Vocals, FX). The MIDI files are real note transcriptions: format 1, 480 PPQ, one tempo-map track plus one note track each, with a wobbly tempo map (hundreds of small tempo events around a true BPM) and polyphony far beyond Genesis hardware (the Synth stem of a reference song peaks at 8 simultaneous voices).
 
-There is currently no way to get this material into OpenSMPSDeck except retyping it by hand. The conversion problems — polyphony reduction, tempo flattening, frame-grid quantization, GM drum mapping, instrument assignment — are mechanical enough to automate with a preview step for human judgment.
+There is currently no way to get this material into OpenSMPS-Deck except retyping it by hand. The conversion problems — polyphony reduction, tempo flattening, frame-grid quantization, GM drum mapping, instrument assignment — are mechanical enough to automate with a preview step for human judgment.
 
 ## Solution
 

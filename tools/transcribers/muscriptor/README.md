@@ -1,7 +1,7 @@
 # MuScriptor adapter
 
 This optional adapter runs one local MuScriptor 0.4.0 checkpoint on an aligned
-WAV stem. OpenSMPSDeck ships the adapter code only. The
+WAV stem. OpenSMPS-Deck ships the adapter code only. The
 [MuScriptor package](https://pypi.org/project/muscriptor/0.4.0/) uses the
 [MIT licence](https://github.com/muscriptor/muscriptor/blob/v0.4.0/LICENSE).
 The gated [Large](https://huggingface.co/MuScriptor/muscriptor-large),
@@ -44,7 +44,7 @@ in host RAM. To make precision explicit, pass `--precision float32`,
 CPython 3.11.14 and Torch 2.13.0+rocm10.1.0 on a 16 GB RX 9070 XT at
 approximately real time. CPU inference works and takes longer.
 
-## Configure OpenSMPSDeck
+## Configure OpenSMPS-Deck
 
 Save a user-local `~/.config/opensmpsdeck/transcribers.json` with absolute paths.
 The same configuration is used by the headless MCP server.
@@ -53,7 +53,7 @@ The same configuration is used by the headless MCP server.
 {
   "muscriptor-medium": [
     "/path/to/muscriptor-env/venv/bin/python",
-    "/path/to/OpenSMPSDeck/tools/transcribers/muscriptor/run.py",
+    "/path/to/open-smps-deck/tools/transcribers/muscriptor/run.py",
     "--model", "medium",
     "--weights", "/path/to/muscriptor-env/weights/medium/model.safetensors",
     "--input", "{input}", "--output", "{output}",

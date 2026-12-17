@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** Add per-channel solo/mute toggles and WAV export to OpenSMPSDeck.
+**Goal:** Add per-channel solo/mute toggles and WAV export to OpenSMPS-Deck.
 
 **Architecture:** Solo/Mute wires TrackerGrid header clicks to existing chip mute APIs. WAV Export renders offline via SmpsDriver.read() loop and writes RIFF/WAV.
 

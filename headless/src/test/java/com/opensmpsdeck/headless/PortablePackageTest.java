@@ -46,6 +46,7 @@ class PortablePackageTest {
         expectSuccess("export", source.toString(), second.toString(), "--format", "portable");
         assertEquals(-1, Files.mismatch(first, second));
         var artifact = PortablePackageReader.read(first);
+        assertEquals("OpenSMPS-Deck", artifact.manifest().generator().tool());
         assertFalse(artifact.manifest().requires().stockAssets());
         assertEquals(List.of(), artifact.manifest().provenance().warnings());
         assertEquals(ProjectCompiler.compileArrangementLayout(project).relocations(), artifact.manifest().bank().relocations());
@@ -307,6 +308,13 @@ class PortablePackageTest {
         assertEquals(2, result.exit());
         assertTrue(result.err().contains("Mismatch psg/0 (edited)") && result.err().contains("transformed payload"), result.err());
         assertFalse(Files.exists(output));
+    }
+
+    @Test void acceptsTheOriginalGeneratorNameWithoutRewritingIt() throws Exception {
+        var payload = PortablePackageWriter.build(DemoProject.create(), PortableOptions.DEFAULT);
+        var artifact = new PortablePackageReader.Package(payload.manifest(), payload.entries());
+        var legacy = openMutated(artifact, json -> json.getAsJsonObject("generator").addProperty("tool", "OpenSMPSDeck"));
+        assertEquals("OpenSMPSDeck", legacy.manifest().generator().tool());
     }
 
     @Test void strictReaderChecksFieldsPathsHashesHolesEnumsAndLimits() throws Exception {

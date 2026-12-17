@@ -125,7 +125,7 @@ public final class OsmpsVoiceFile {
         if (fileVersion > VERSION) {
             throw new IOException(
                     "Voice preset version " + fileVersion + " is newer than supported version "
-                    + VERSION + ". Please update OpenSMPSDeck.");
+                    + VERSION + ". Please update OpenSMPS-Deck.");
         }
 
         JsonElement nameElem = root.get("name");
@@ -281,7 +281,7 @@ savePresetBtn.setOnAction(e -> {
     FileChooser chooser = new FileChooser();
     chooser.setTitle("Save Voice Preset");
     chooser.getExtensionFilters().add(
-            new FileChooser.ExtensionFilter("OpenSMPS Voice Preset", "*.osmpsvoice"));
+            new FileChooser.ExtensionFilter("OpenSMPS-Deck Voice Preset", "*.osmpsvoice"));
     File file = chooser.showSaveDialog(getOwner());
     if (file != null) {
         try {
@@ -299,7 +299,7 @@ loadPresetBtn.setOnAction(e -> {
     FileChooser chooser = new FileChooser();
     chooser.setTitle("Load Voice Preset");
     chooser.getExtensionFilters().add(
-            new FileChooser.ExtensionFilter("OpenSMPS Voice Preset", "*.osmpsvoice"));
+            new FileChooser.ExtensionFilter("OpenSMPS-Deck Voice Preset", "*.osmpsvoice"));
     File file = chooser.showOpenDialog(getOwner());
     if (file != null) {
         try {
@@ -380,7 +380,7 @@ new FileChooser.ExtensionFilter("Voice Files", "*.ovm", "*.rym2612", "*.osmpsvoi
 
 Add a new filter entry:
 ```java
-new FileChooser.ExtensionFilter("OpenSMPS Voice Preset", "*.osmpsvoice"),
+new FileChooser.ExtensionFilter("OpenSMPS-Deck Voice Preset", "*.osmpsvoice"),
 ```
 
 Add handling before the `.rym2612` check (line 276). When the file ends with `.osmpsvoice`, load it directly with `OsmpsVoiceFile.load(file)` and add to the voice bank:
@@ -437,7 +437,7 @@ private void exportSelectedVoiceAsPreset() {
     FileChooser chooser = new FileChooser();
     chooser.setTitle("Export Voice Preset");
     chooser.getExtensionFilters().add(
-            new FileChooser.ExtensionFilter("OpenSMPS Voice Preset", "*.osmpsvoice"));
+            new FileChooser.ExtensionFilter("OpenSMPS-Deck Voice Preset", "*.osmpsvoice"));
     chooser.setInitialFileName(voice.getName() + ".osmpsvoice");
     File file = chooser.showSaveDialog(getScene().getWindow());
     if (file != null) {

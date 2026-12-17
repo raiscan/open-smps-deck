@@ -16,7 +16,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 
-/** Export authored note and patch labels using the same linked clips and clock as Deck. */
+/** Export authored note and patch labels using the same linked clips and clock as OpenSMPS-Deck. */
 public final class ScoreEvents {
     record Cue(String lane, double start, double end, Integer pitch, String label) {}
 

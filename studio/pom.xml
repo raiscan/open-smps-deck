@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <parent><groupId>com.opensmps</groupId><artifactId>opensmpsdeck-parent</artifactId><version>0.1.0-SNAPSHOT</version></parent>
   <artifactId>opensmpsdeck-studio</artifactId>
-  <name>OpenSMPSDeck - Timeline Studio</name>
+  <name>OpenSMPS-Deck - Timeline Studio</name>
   <properties><maven.compiler.source>25</maven.compiler.source><maven.compiler.target>25</maven.compiler.target><maven.compiler.release>25</maven.compiler.release></properties>
   <dependencies>
     <dependency><groupId>com.opensmps</groupId><artifactId>opensmpsdeck-headless</artifactId><version>${project.version}</version></dependency>

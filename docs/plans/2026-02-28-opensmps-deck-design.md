@@ -1,8 +1,8 @@
-# OpenSMPSDeck - FM/PSG Music Tracker Design
+# OpenSMPS-Deck - FM/PSG Music Tracker Design
 
 ## Overview
 
-OpenSMPSDeck is a standalone SMPS-native music tracker for composing YM2612 FM and SN76489 PSG music. It reuses the chip emulation core from the OpenGGF sonic-engine project and provides a traditional tracker interface for authoring SMPS-compatible songs.
+OpenSMPS-Deck is a standalone SMPS-native music tracker for composing YM2612 FM and SN76489 PSG music. It reuses the chip emulation core from the OpenGGF sonic-engine project and provides a traditional tracker interface for authoring SMPS-compatible songs.
 
 **Key decisions:**
 - **Interface:** Traditional tracker grid (keyboard-driven, vertical rows, channel columns)

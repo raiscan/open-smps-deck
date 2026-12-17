@@ -5,6 +5,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.opensmpsdeck.headless.ReconstructionStages;
+import com.opensmpsdeck.project.DeckNames;
 import com.opensmpsdeck.project.ProjectCompiler.BankLimitException;
 
 import java.io.BufferedReader;
@@ -24,7 +25,7 @@ public final class McpServer {
     private static final List<String> LEGACY_VERSIONS = List.of(LEGACY, "2025-06-18");
     private static final String PROTOCOL = "io.modelcontextprotocol/protocolVersion";
     private static final String CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
-    private static final Map<String, ?> INFO = Map.of("name", "opensmpsdeck", "version", "0.1.0");
+    private static final Map<String, ?> INFO = Map.of("name", "opensmpsdeck", "title", DeckNames.PRODUCT, "version", "0.1.0");
     private static final Map<String, ?> CAPABILITIES = Map.of("tools", Map.of());
     private static final JsonObject EMPTY = new JsonObject();
 

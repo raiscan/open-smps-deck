@@ -56,6 +56,16 @@ class StudioWindowTest {
     }
     @AfterEach void close() throws Exception {if(window!=null)fx(()->{window.close();stage.close();return null;});}
 
+    @Test void headerAndWindowTitleIdentifyTheStudio() throws Exception {
+        fx(() -> {
+            var brand = (Label) window.scene().lookup(".brand");
+            assertEquals("OpenSMPS-Deck", brand.getText());
+            assertEquals(window.document().project().name() + " — OpenSMPS-Deck", stage.getTitle());
+            assertTrue(brand.getWidth() >= Math.floor(brand.prefWidth(-1)));
+            return null;
+        });
+    }
+
     @Test void exportDialogWritesMasteredWav() throws Exception {
         Path output = folder.resolve("mastered.wav");
         var finished = new CompletableFuture<String>();

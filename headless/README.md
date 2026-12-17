@@ -1,9 +1,10 @@
-# Headless project tools and S3&K playback
+# OpenSMPS-Deck headless CLI
 
-Validate and compile the shared JSON project, or render JSON/standalone `.bin`
-to WAV through the pinned OpenGGF production driver, physical policy, session
-and accurate FM core. These commands run without JavaFX, an audio device, a ROM,
-or an embedded agent. Studio uses the same pinned playback core.
+Validate and compile a shared JSON project, or render a project or standalone
+`.bin` to WAV. The CLI and Studio use **OpenSMPS**, OpenGGF’s implementation
+of the SMPS driver, with the same pinned physical policy, playback session
+and accurate FM core. These commands run without JavaFX, an audio device,
+a ROM or an embedded agent.
 
 ## Import locked-on S3&K music
 
@@ -289,7 +290,7 @@ S3K driver with local voices. Use the package format when the project declares
 external envelope or DAC sample assets.
 `--format package` is equivalent to `compile-package` and includes the
 addressed bank, bindings, resources and source required for integration with
-the pinned OpenGGF S3K driver. OpenGGF has no direct ZIP loader.
+the pinned S3K driver in OpenSMPS. OpenGGF has no direct ZIP loader.
 
 Use `--format disasm` with a project, work directory or embedded-bank
 portable `.smps.zip`.
@@ -1089,7 +1090,7 @@ original linear encoding.
   Unconditional jumps, direct register writes and other unlisted commands
   are rejected.
 
-A normal legacy OpenSMPSDeck export may contain loops or require external
+A normal legacy OpenSMPS-Deck export may contain loops or require external
 resources and therefore be rejected. Raw binary rendering and locked-on
 cartridge import have separate entry points. The project compiler emits this supported subset with
 inline repeated content, positional stopped channels and local FM voices.

@@ -1,6 +1,12 @@
-# OpenSMPSDeck User Guide
+# OpenSMPS-Deck User Guide
 
-OpenSMPSDeck is a standalone SMPS-native music tracker for composing YM2612 FM and SN76489 PSG music targeting the Sega Mega Drive / Genesis sound hardware. It produces SMPS-compatible output that can be injected directly into Sonic ROMs or played by the OpenGGF sonic-engine. What you compose in the tracker is exactly what exports -- the internal model is SMPS bytecode.
+OpenSMPS-Deck is a music studio for the Sega Mega Drive / Genesis. For the
+current editor and CLI, see the [Timeline Studio guide](studio.md) and
+[headless CLI guide](../../headless/README.md). Both use OpenSMPS, OpenGGF’s
+implementation of the SMPS driver.
+
+The tracker chapters below cover the earlier version of OpenSMPS-Deck
+preserved at the `legacy-final` Git tag.
 
 ## Where to Start
 

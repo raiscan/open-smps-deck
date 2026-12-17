@@ -1,6 +1,6 @@
 # Quick Start
 
-Get OpenSMPSDeck running and make your first sound in under two minutes.
+Get OpenSMPS-Deck running and make your first sound in under two minutes.
 
 ## Prerequisites
 

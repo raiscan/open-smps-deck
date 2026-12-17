@@ -1,6 +1,6 @@
 # DAC samples and one-shot triggers
 
-The DAC source uses the first positional S3K slot and the OpenGGF driver pinned at
+The DAC source uses the first positional S3K slot and OpenSMPS from OpenGGF revision
 `a1c4aac7ae2708f5c487e8000da80502e854abe2`. The native note map points to unsigned
 mono PCM and the exact rate byte. Explicit rest units allow the sample to ring.
 The compiler extends the final stop to account for the last sample and chip bus

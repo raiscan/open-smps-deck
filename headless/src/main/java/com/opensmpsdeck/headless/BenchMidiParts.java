@@ -8,6 +8,7 @@ import java.util.Arrays;
 /** MIDI annotation used by the benchmark to preserve overlapping gates within one logical part. */
 public final class BenchMidiParts {
     public static final int META_TYPE = 0x7f;
+    // This sequencer-specific MIDI identifier must match existing files byte for byte.
     private static final byte[] TAG = "\u007dOpenSMPSDeck grouped MIDI part".getBytes(StandardCharsets.US_ASCII);
 
     private BenchMidiParts() {}

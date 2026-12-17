@@ -13,7 +13,10 @@ public final class StudioApplication extends Application {
         try {
             window=open(stage,getParameters().getRaw());
         } catch(Exception e) {
-            Alert alert=new Alert(Alert.AlertType.ERROR,"Could not open the project: "+e.getMessage());alert.setHeaderText("OpenSMPS Studio");alert.showAndWait();javafx.application.Platform.exit();
+            Alert alert=new Alert(Alert.AlertType.ERROR,"Could not open the project: "+e.getMessage());
+            alert.setHeaderText(DeckNames.PRODUCT);
+            alert.showAndWait();
+            javafx.application.Platform.exit();
         }
     }
     static StudioWindow open(Stage stage,List<String> args) throws java.io.IOException {

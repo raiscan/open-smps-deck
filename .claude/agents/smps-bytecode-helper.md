@@ -10,8 +10,9 @@ tools:
 
 # SMPS Bytecode Helper
 
-Identify the driver dialect and address space before decoding. OpenSMPSDeck
-targets Sonic 3 & Knuckles (S3K) and uses the pinned OpenGGF driver.
+Identify the driver dialect and address space before decoding. OpenSMPS-Deck
+targets Sonic 3 & Knuckles (S3K) and uses OpenSMPS, OpenGGF’s implementation
+of the SMPS driver.
 
 - For headers and voice lookup, read
   [Sonic3kSmpsData](../../openggf-audio/src/main/java/com/openggf/game/sonic3k/audio/smps/Sonic3kSmpsData.java).

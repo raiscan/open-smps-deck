@@ -4,7 +4,7 @@ The benchmark measures the current headless `reconstruct` command against
 native cartridge playback and optional private hand annotations. Keep the corpus
 fixed when changing reconstruction so changes in scores reflect the pipeline.
 The harness calls reconstruction in-process and scores the compiled output
-through the pinned OpenGGF sequencer.
+through the pinned OpenSMPS sequencer from OpenGGF.
 
 ## Build and run
 
@@ -176,7 +176,7 @@ contains variants for the requested target before starting cases.
 | S3K | `0x01,0x04,0x0b,0x15` | Existing quick corpus, three MIDI × three audio conditions per song |
 
 Classic gates use the four-song ladder presets and the five rungs available
-without external transcription. Build them with an OpenSMPSDeck configuration
+without external transcription. Build them with an OpenSMPS-Deck configuration
 without MuScriptor, so the builder omits R3. `--quick` filters by the source
 manifest's song selection and retains its available rungs. This lets you use
 the same cases for cross-target diagnostics.

@@ -1,9 +1,9 @@
-# SMPS Timeline Studio
+# OpenSMPS-Deck Timeline Studio
 
 A new JavaFX editor over a shared JSON project, separate from the legacy tracker.
 Clips, linked sequences, a piano roll and external file refresh use the same
-source the headless CLI reads. Playback uses the pinned OpenGGF S3&K driver and
-accurate chip core.
+source the headless CLI reads. Playback uses OpenSMPS, OpenGGF’s implementation
+of the SMPS driver, and the same pinned chip core as the CLI.
 
 The source editor includes Notes and Commands tabs, with timed native controls,
 linked voice/volume settings and explicit RESET/CARRY repetition. See the

@@ -1,8 +1,10 @@
 # Pinned OpenGGF audio
 
-This module contains a reviewed dependency closure from OpenGGF, preserving its
-Java packages. It is the project's sole playback foundation. It also includes the cartridge reader and Sonic 1, Sonic 2, and S3K loaders
-used for local music import. Build the new modules with **JDK 25**.
+**OpenSMPS** is OpenGGF’s implementation of the SMPS sound driver.
+OpenSMPS-Deck uses the version pinned here for all playback. This module
+also includes OpenGGF’s chip emulators, cartridge reader and Sonic 1, Sonic 2
+and S3K loaders. The upstream Java package names are preserved.
+Build the modules with **JDK 25**.
 
 The authoritative pin, source SHA-256 values, licenses and exact local patches
 are in [the lock](../upstream/openggf-audio.lock.json). The patches remove an

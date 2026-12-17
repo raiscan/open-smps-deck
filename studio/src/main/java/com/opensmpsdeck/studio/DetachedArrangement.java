@@ -1,6 +1,7 @@
 package com.opensmpsdeck.studio;
 
 import com.opensmpsdeck.headless.ReconstructionReview;
+import com.opensmpsdeck.project.DeckNames;
 import com.opensmpsdeck.project.ProjectDocument;
 import com.opensmpsdeck.project.ProjectFiles;
 import java.io.IOException;
@@ -57,7 +58,7 @@ final class DetachedArrangement {
             var chooser = new FileChooser();
             chooser.setTitle("Save a separate arrangement project");
             chooser.setInitialFileName("edited-arrangement.smps.json");
-            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("SMPS Studio project", "*.smps.json"));
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(DeckNames.PRODUCT + " project", "*.smps.json"));
             var file = chooser.showSaveDialog(owner);
             if (file == null) return Optional.empty();
             ProjectFiles.save(file.toPath(), StudioWindow.relocateReview(project, path, file.toPath())

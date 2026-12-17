@@ -2,7 +2,7 @@
 
 ## Summary
 
-A comprehensive user guide for OpenSMPSDeck, organized as a tutorial-first multi-chapter markdown document in `docs/user-guide/`. Serves three audiences: retro game music composers, musicians new to trackers, and ROM hackers / Sonic modders.
+A comprehensive user guide for OpenSMPS-Deck, organized as a tutorial-first multi-chapter markdown document in `docs/user-guide/`. Serves three audiences: retro game music composers, musicians new to trackers, and ROM hackers / Sonic modders.
 
 ## Decisions
 

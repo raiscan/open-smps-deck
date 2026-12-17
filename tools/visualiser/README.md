@@ -1,6 +1,6 @@
 # Mega Drive visualiser
 
-Turn a Deck arrangement into a 16:9 video. Five FM traces, the active PSG lanes,
+Turn an OpenSMPS-Deck arrangement into a 16:9 video. Five FM traces, the active PSG lanes,
 noise and the YM2612 DAC follow separate recordings. The DAC also has a one-second
 history of drum transients. The keyboard follows the written notes, and the
 locomotive headlamp follows the drum level.
@@ -50,12 +50,12 @@ when the keyboard is shown. With just a screen and no pitch events, the movie
 gets the entire centre panel.
 
 For a ROM capture, record the stereo master and all chip outputs from the same
-performance and clock. A console running near 59.92 Hz and a Deck render at
+performance and clock. A console running near 59.92 Hz and an OpenSMPS-Deck render at
 60 Hz can drift apart. Trim menus, align any startup delay on **all** streams
 and provide events in capture seconds. Capture and playback inside the
 emulator are separate from the visualiser.
 
-The stem directory follows [Deck's WAV export](../../headless/README.md#export-project-output).
+The stem directory follows [OpenSMPS-Deck’s WAV export](../../headless/README.md#export-project-output).
 Provide full-length mono or stereo PCM files named `FM1.wav` through `FM5.wav`,
 `PSG1.wav` through `PSG3.wav`, `Noise.wav` and `DAC.wav`. Include silent channels
 so that missing recordings are caught. The display hides the PSG3 tone scope
@@ -65,7 +65,7 @@ from the chip output does not drive the meters.
 
 ## Supply timed labels
 
-`ScoreEvents.java` reads editable arrangements using Deck's project validation,
+`ScoreEvents.java` reads editable arrangements using OpenSMPS-Deck’s project validation,
 group expansion and target clock. It follows trimmed and repeated clips, FM
 voice choices, transposition, PSG noise and drum triggers. It exports the
 authored pitches. Bends, vibrato, gating and release tails remain audible and

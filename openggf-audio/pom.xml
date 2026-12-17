@@ -9,7 +9,7 @@
         <version>0.1.0-SNAPSHOT</version>
     </parent>
     <artifactId>openggf-audio</artifactId>
-    <name>OpenSMPSDeck - Pinned OpenGGF Audio</name>
+    <name>OpenSMPS-Deck - Pinned OpenGGF Audio</name>
     <description>Reproducible OpenGGF audio extraction for the reboot</description>
     <properties>
         <maven.compiler.source>25</maven.compiler.source>

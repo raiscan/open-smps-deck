@@ -7,7 +7,7 @@
         <version>0.1.0-SNAPSHOT</version>
     </parent>
     <artifactId>opensmpsdeck-headless</artifactId>
-    <name>OpenSMPSDeck - Headless S3K Proof</name>
+    <name>OpenSMPS-Deck - Headless CLI</name>
     <properties>
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>

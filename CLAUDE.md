@@ -1,7 +1,8 @@
 # CLAUDE.md
 
-OpenSMPSDeck is an S3K-first SMPS studio and headless CLI. Both work with the
-same `.smps.json` project format.
+**OpenSMPS-Deck** is the S3K-first music studio and headless CLI. Both work
+with the same `.smps.json` project format. **OpenSMPS** is OpenGGF’s
+implementation of the SMPS sound driver.
 
 ## Principles
 
@@ -9,7 +10,8 @@ same `.smps.json` project format.
   project preserves its addressed bank and asset bindings. An editable
   arrangement compiles to native bytecode, and views of a native bank are
   derived from it.
-- The pinned OpenGGF driver, session and chip cores are the playback authority.
+- The pinned OpenSMPS driver, playback session and chip cores from OpenGGF
+  are the playback authority.
   See the [audio pin](upstream/openggf-audio.lock.json) and
   [provenance and parity checks](openggf-audio/README.md).
 - Project files are the agent interface. Validate edits through the headless

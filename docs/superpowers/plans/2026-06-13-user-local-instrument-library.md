@@ -6,7 +6,7 @@
 
 **Architecture:** Add a focused `com.opensmpsdeck.library` package for library data, deployment, dialect parsing, harvesting, and scanning. Keep persistence in `com.opensmpsdeck.io` beside existing JSON file formats, and wire JavaFX dialogs through `MainWindow` without changing track bytecode or song arrangement data.
 
-**Tech Stack:** Java 21, JavaFX controls, Gson, JUnit 5, Maven, existing OpenSMPSDeck model classes (`FmVoice`, `PsgEnvelope`, `DacSample`, `Song`) and existing importer helpers (`SmpsImporter`, `HexUtil`).
+**Tech Stack:** Java 21, JavaFX controls, Gson, JUnit 5, Maven, existing OpenSMPS-Deck model classes (`FmVoice`, `PsgEnvelope`, `DacSample`, `Song`) and existing importer helpers (`SmpsImporter`, `HexUtil`).
 
 ---
 

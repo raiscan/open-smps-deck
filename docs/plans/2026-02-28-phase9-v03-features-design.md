@@ -18,7 +18,7 @@ Implementation order: A → B → C (simplest to most complex).
 
 ## 9A: Preset Voice Banks
 
-### Native Format (`.ovm` — OpenSMPS Voice Map)
+### Native Format (`.ovm` — OpenSMPS-Deck Voice Map)
 
 JSON file containing named FM voices and PSG envelopes, using the same hex-encoded byte array serialization as ProjectFile:
 
