@@ -193,13 +193,37 @@ java -jar "$jar" reconstruct view "$work" --start 12 --end 14 --sections \
   `--by-onset` groups nearby attacks by part. MCP `reconstruct_trace` takes
   `byOnset: true`. In Studio, click a note or lane gate to inspect its trace
   and expand **Raw trace JSON**.
+- **A note disappears on a repeat.** Trace the quieter passage first.
+  If the score already has the attack, check allocation, gate, patch decay
+  and competing lanes. Inserting another note there can double the attack.
+  For a missing attack, run `reconstruct repeats "$work" --part 1 --bars 2
+  --json` or MCP `reconstruct_repeats`. Use the pitched source part ID.
+  Find the clearest take, then check its bar IDs against the suspect take
+  with `--from-bar b5 --to-bar b13` (`fromBar`, `toBar`). Adjust the span
+  to surround the gap with matching notes, including the next downbeat
+  for a pickup. The comparison ignores velocity and uses local bar timing.
+- **Review by ear.** Loop both passages with their lead-in. Compare the
+  isolated stem at the reported source times, then the full mix. Look for
+  a fresh attack at the expected pitch even if the whole passage ducks.
+  A sustained harmonic or an altered ending can sound convincing in
+  isolation. Keep the changed answer, articulation and dynamics when the
+  player varies the riff. If the score comparison is weak, try a better
+  donor or leave the gap open. Never copy an entire section on similarity
+  alone. [Read the evidence and limits](../../headless/README.md#check-for-missing-notes-on-a-repeat).
+- **Propose selected repairs.** Scope the pair and inspect its results
+  before using `--propose` or MCP `propose: true`. Review even the
+  `supported` rows. `inconclusive` or unmapped rows can also yield pending
+  edits. Audition individual IDs with `reconstruct run "$work"
+  --with-proposals --id ID`, revise velocities to suit the target, and
+  check lane drops before accepting. Rebuild accepted insertions from
+  `transcribe`. Check the next repeat again with the accepted score.
 - **Part repeats** are opt-in for mapped audio-only pitched stems. Add or
   propose a `repeatPolicy` op with the integer `part`, `fill` (`off`, `low`,
   `medium`, `high`), and `lanes` (`off`, `on`, `strict`) via
-  `reconstruct edit` or MCP `reconstruct_edit`. For Brains, use High + On
-  for bass and Medium + Off for the backing synth. Try High on the synth
-  only if Medium misses a locally supported attack. Leave the other parts
-  off. Review `structure.repeatConsensus` for aligned notes and local
+  `reconstruct edit` or MCP `reconstruct_edit`. For a recurring bass line
+  with several reliable passes, try Medium and a free pattern lane. Raise
+  sensitivity only if a locally supported attack still drops out. Leave
+  unrelated parts off. Review `structure.repeatConsensus` for aligned notes and local
   evidence, then compare drops and shortened gates across parts. Studio
   exposes the same controls under **Roles → Part repeats**.
 - **Held notes** appear in describe and trace when a mapped stem sustains

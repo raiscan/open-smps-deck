@@ -978,6 +978,40 @@ To accept or reject a proposal by hand, edit this list and update its
 audit entry if needed. `corrections` is the decision history. External
 candidates stay in `score.json` as evidence.
 
+### Reviewing a pair of repeats
+
+[`reconstruct repeats`](../../headless/README.md#check-for-missing-notes-on-a-repeat)
+is an explicit review of the built structure. It leaves the pipeline defaults
+unchanged. Automatic search compares complete, non-overlapping windows at
+every bar offset, in either direction. A directed pair can use a later take
+as the donor. The matcher aligns exact MIDI pitches one-to-one within 3% of
+a local bar. Each attack and release is projected separately through the
+target bars and back to source time. Velocity does not affect alignment.
+
+The score is twice the matched attacks divided by the total number of
+attacks across both passes. A strong match requires three distinct matched
+onsets spanning at least a fifth of a bar on each side, and a score of at
+least 75% (70% with five or more matches). A candidate needs matched
+neighbours on either side. The matcher withholds conflicting pitches,
+overlapping sustains, ambiguous chords, long holes and unanchored endings.
+Two adjacent pickup notes can share the next anchor when the second
+continues through the bar line. Inferred or bent notes cannot supply a
+new attack. Existing score decisions and pending insertions are respected.
+
+For a mapped stem, check the recorded digest when present, the time range
+and the saved register shift. Compare the expected pitch to its own local
+background at each occurrence. A peak must rise at least 6 dB and persist
+across two windows to count as support. A second earlier baseline helps
+when a nearby release masks the first one. A strong preceding tone, weak
+donor or lower harmonic can leave the result inconclusive. A silent target
+blocks insertion. Other ambiguous audio remains available for review.
+
+Only `--propose` writes. It rechecks the input snapshots and review revision
+under the edit lock and saves ordinary source-time proposals with donor
+evidence. Their IDs follow part, pitch and destination onset so changing
+the donor does not undo a decision. The proposal includes the donor's
+velocity. Audition and adjust the level and gate to suit the destination.
+
 ### Stem-backed repeat consensus
 
 The `repeatPolicy` journal operation controls each audio-only pitched part

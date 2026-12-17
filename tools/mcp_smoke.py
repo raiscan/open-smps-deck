@@ -177,7 +177,7 @@ for stem in stems:
         tools = rpc.request("tools/list")["tools"]
         expected = set("""
             transcribers_list separators_list separate reconstruct_import reconstruct_run reconstruct_stage reconstruct_describe reconstruct_plan_template
-            reconstruct_audition reconstruct_vibrato_review reconstruct_vocal_review reconstruct_vocal_render reconstruct_part_render reconstruct_trace reconstruct_trace_diff reconstruct_view reconstruct_branch reconstruct_edit reconstruct_sections reconstruct_voices
+            reconstruct_audition reconstruct_repeats reconstruct_vibrato_review reconstruct_vocal_review reconstruct_vocal_render reconstruct_part_render reconstruct_trace reconstruct_trace_diff reconstruct_view reconstruct_branch reconstruct_edit reconstruct_sections reconstruct_voices
             artifact_read artifact_write project_validate project_export reconstruct_rerun package_validate package_inspect rom_patch
             render_clip render_compare notes_list notes_add notes_resolve reference_add
             catalog_search catalog_audition catalog_match_fm bench_compare rom_list rom_set
@@ -276,6 +276,9 @@ for stem in stems:
                  options={"tempo": 120, "lanePolicyPreset": "off", "noNoteRecovery": True})
         saved_score = rpc.call("artifact_read", workDir=arranged, artifact="score")["value"]
         assert saved_score["inputs"]["noteRecoveryOff"] is True
+        repeats = rpc.call("reconstruct_repeats", workDir=arranged, part=0)
+        assert repeats["bars"] == 2 and repeats["gaps"] == [] and repeats["proposed"] == 0
+        assert not (arranged / "edits.json").exists()
         rules = {"partChips": [{"part": 0, "chip": "FM", "lanes": ["FM3"]}],
                  "polyphony": [{"part": 0, "maxVoices": 1}],
                  "sectionFit": [{"part": 0, "maxJumpDb": 3}]}

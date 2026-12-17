@@ -1,6 +1,7 @@
 package com.opensmpsdeck.headless;
 
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -94,6 +95,16 @@ public final class ReconstructionEditCommand {
         try (var channel = FileChannel.open(work.resolve(LOCK), CREATE, WRITE, NOFOLLOW_LINKS);
              var lock = channel.lock()) {
             return change(work, action, edit, id, rerun, false, progress);
+        }
+    }
+
+    /** The evidence was collected without holding the file lock. Check it again before publication. */
+    static synchronized JsonArray proposeChecked(Path work, JsonArray batch, ReconstructionReview.Check check)
+            throws IOException {
+        try (var channel = FileChannel.open(work.resolve(LOCK), CREATE, WRITE, NOFOLLOW_LINKS);
+             var lock = channel.lock()) {
+            check.run();
+            return change(work, "propose", batch, null, false, false, null).getAsJsonArray("proposals");
         }
     }
 
