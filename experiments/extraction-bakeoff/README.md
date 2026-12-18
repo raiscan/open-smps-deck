@@ -1,7 +1,7 @@
 # Local extraction bake-off
 
 Evaluate local source separation and automatic transcription from a production
-mix. The experiment works on aligned audio and note events before OpenSMPSDeck's
+mix. The experiment works on aligned audio and note events before OpenSMPS-Deck's
 reconstruction. It uses the same Basic Pitch and RMVPE baselines as the
 [earlier transcription bake-off](../transcription-bakeoff/). See
 [RESULTS.md](RESULTS.md) for the public subsets and measurements.

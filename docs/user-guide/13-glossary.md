@@ -1,6 +1,6 @@
 # Glossary
 
-Quick reference for terms used throughout the OpenSMPSDeck user guide.
+Quick reference for terms used throughout the OpenSMPS-Deck user guide.
 
 ## Song Structure
 
@@ -14,7 +14,7 @@ Quick reference for terms used throughout the OpenSMPSDeck user guide.
 
 **Phrase Library** -- The shared pool of all phrases in a song. Any chain can reference any phrase from the library. Phrases referenced by two or more chain entries compile as SMPS subroutines.
 
-**Hierarchical Arrangement** -- The LSDJ-style Song -> Chain -> Phrase structure that organises all 10 channels. This is the arrangement model used by OpenSMPSDeck.
+**Hierarchical Arrangement** -- The LSDJ-style Song -> Chain -> Phrase structure that organises all 10 channels. This is the arrangement model used by OpenSMPS-Deck.
 
 **Loop Point** -- The chain entry that playback jumps back to after reaching the end of the chain. Creates a looping section. If no loop point is set, the channel stops when the chain ends.
 
@@ -68,7 +68,11 @@ Quick reference for terms used throughout the OpenSMPSDeck user guide.
 
 ## SMPS
 
-**SMPS** -- Sample Music Playback System. The sound driver used by Sonic the Hedgehog games on the Sega Mega Drive. OpenSMPSDeck's internal model is SMPS bytecode.
+**SMPS** -- Sample Music Playback System. The family of sound drivers used by Sonic the Hedgehog games on the Sega Mega Drive.
+
+**OpenSMPS** -- OpenGGF’s implementation of the SMPS sound driver. It interprets the music bytecode during playback.
+
+**OpenSMPS-Deck** -- The music studio and headless CLI for composing and arranging tracks. Both use OpenSMPS for playback.
 
 **Bytecode** -- The raw binary instructions that the SMPS sequencer interprets: note values, durations, and coordination flags. The tracker grid is a decoded view over this data.
 
@@ -102,12 +106,12 @@ Quick reference for terms used throughout the OpenSMPSDeck user guide.
 
 ## File Formats
 
-**.osmpsd** -- OpenSMPSDeck project file (JSON). Stores the complete song including arrangement, instruments, and settings.
+**.osmpsd** -- OpenSMPS-Deck project file (JSON). Stores the complete song including arrangement, instruments, and settings.
 
-**.bin** -- Raw SMPS binary export. Ready for ROM injection or playback by SMPSPlay / OpenGGF.
+**.bin** -- Raw SMPS binary export. Ready for injection into a compatible ROM or playback with SMPSPlay or OpenSMPS.
 
 **.wav** -- Standard audio file (44.1 kHz, 16-bit stereo). Rendered offline from the SMPS sequencer.
 
-**.ovm** -- OpenSMPSDeck voice bank file (JSON). Contains FM voices and PSG envelopes for sharing between projects.
+**.ovm** -- OpenSMPS-Deck voice bank file (JSON). Contains FM voices and PSG envelopes for sharing between projects.
 
 **.rym2612** -- RYM2612 VSTi FM patch file (XML). Import-only; converted to SMPS voice format on load.

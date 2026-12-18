@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** Write a 13-chapter user guide covering every feature of OpenSMPSDeck, from quick-start through full reference.
+**Goal:** Write a 13-chapter user guide covering every feature of OpenSMPS-Deck, from quick-start through full reference.
 
 **Architecture:** Multi-file markdown in `docs/user-guide/`. Tutorial-first structure — guided walkthrough chapter followed by standalone reference chapters. All content derived from actual source code; no screenshots.
 
@@ -36,8 +36,8 @@ mkdir -p docs/user-guide
 **Step 2: Write 00-index.md**
 
 Write the table of contents file with:
-- Title: "# OpenSMPSDeck User Guide"
-- One-paragraph intro: what OpenSMPSDeck is (SMPS-native music tracker for Sega Mega Drive)
+- Title: "# OpenSMPS-Deck User Guide"
+- One-paragraph intro: what OpenSMPS-Deck is (SMPS-native music tracker for Sega Mega Drive)
 - "Where to start" section with three paths:
   - New to trackers → [Quick Start](01-quick-start.md) then [Tutorial](02-tutorial-first-song.md)
   - Experienced tracker user → [Interface Overview](03-interface-overview.md) then reference chapters

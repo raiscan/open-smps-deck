@@ -2,13 +2,13 @@
 
 ## Purpose
 
-OpenSMPSDeck needs a user-local library for reusable FM voices, PSG volume envelopes, modulation envelopes, and DAC samples. Users should be able to point the app at one game folder or a large root such as `smps-rips-master`, recursively scrape useful assets, deduplicate exact matches, and deploy selected assets into any open song.
+OpenSMPS-Deck needs a user-local library for reusable FM voices, PSG volume envelopes, modulation envelopes, and DAC samples. Users should be able to point the app at one game folder or a large root such as `smps-rips-master`, recursively scrape useful assets, deduplicate exact matches, and deploy selected assets into any open song.
 
 The first version focuses on building and using a durable personal asset library. It does not rewrite existing track bytecode when assets are deployed into a song.
 
 ## Existing Context
 
-OpenSMPSDeck already stores instruments inside each `Song`:
+OpenSMPS-Deck already stores instruments inside each `Song`:
 
 - `Song.getVoiceBank()` contains `FmVoice` entries.
 - `Song.getPsgEnvelopes()` contains PSG volume envelopes.
@@ -33,7 +33,7 @@ The library is a single app-managed user-local collection.
 Default storage:
 
 - A `LibraryPaths` utility resolves the library root from Java user preferences.
-- If unset, the root defaults to a per-user OpenSMPSDeck data directory.
+- If unset, the root defaults to a per-user OpenSMPS-Deck data directory.
 - The root contains `library.json` and a `dac/` payload directory.
 
 `library.json` is read and written by a new `InstrumentLibraryFile` persistence class. It is versioned, pretty-printed JSON and stores metadata and small payloads directly:

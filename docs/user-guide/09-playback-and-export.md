@@ -10,8 +10,8 @@ In a reconstruction, choose **Open as arrangement** to open the final
 hand edits there. **Apply** in the reconstruction window warns before
 rebuilding over those edits and can preserve an edited copy.
 
-Choose **Export…** from either Studio window. Exports use the project snapshot
-and the pinned OpenGGF S3K renderer.
+Choose **Export…** from either Studio window. Audio exports use the project
+snapshot and the same pinned OpenSMPS driver as Studio playback.
 
 | Format | Use |
 |---|---|
@@ -36,8 +36,8 @@ reports gain and limiter reduction. CLI audio exports use the same default
 and accept `--loudness off` to bypass mastering.
 
 Use the SMPS package for a native bank or for any project with declared
-DAC samples or envelopes. OpenGGF's S3K driver is the playback target for
-the native contents. Engine integration uses the bank and its manifest
+DAC samples or envelopes. The S3K driver in OpenSMPS plays the native
+contents. Engine integration uses the bank and its manifest
 bindings. OpenGGF currently has no direct ZIP loader.
 
 See the [Studio guide](studio.md#listen-and-export) and

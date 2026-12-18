@@ -2,7 +2,7 @@ package com.opensmpsdeck.headless;
 
 import java.nio.file.Path;
 
-/** Locations of per-user OpenSMPSDeck settings shared with Studio. */
+/** Locations of per-user OpenSMPS-Deck settings shared with Studio. */
 public final class UserConfig {
     private UserConfig() {}
 

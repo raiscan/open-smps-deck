@@ -1,9 +1,9 @@
-# Timeline Studio: human and external-agent workflow
+# OpenSMPS-Deck Timeline Studio
 
-The new Studio opens shared `.smps.json` files. It is a separate editor from the
-old tracker, with playback through the pinned OpenGGF S3&K core. Start with the
-[original demo](../../examples/lantern-walk.smps.json); make a copy before editing
-it if you want to keep the example unchanged.
+Studio and external agents can edit the same `.smps.json` files. Studio
+plays them through OpenSMPS, OpenGGF’s implementation of the SMPS driver.
+Start with a copy of the [original demo](../../examples/lantern-walk.smps.json)
+if you want to keep the example unchanged.
 
 Studio follows native display scaling, including Linux GTK/Xft preferences.
 Restart after changing desktop scale. On a short logical screen, use the

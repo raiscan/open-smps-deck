@@ -415,7 +415,7 @@ You have built a complete song: two FM voices, a PSG envelope, two patterns, an 
 
 10. This produces a raw `.bin` file containing the compiled SMPS bytecode -- the header, track pointers, voice table, and all channel track data compiled from the chain/phrase hierarchy into a single binary blob. This is the same data that the playback engine feeds to the sequencer during real-time playback.
 
-11. The `.bin` file is ready for injection into a Sonic ROM using a hex editor or ROM hacking tool, or for playback by an external SMPS driver such as SMPSPlay or the OpenGGF sonic-engine.
+11. The `.bin` file is ready for injection into a compatible Sonic ROM using a hex editor or ROM hacking tool, or for playback in SMPSPlay or OpenGGF’s OpenSMPS driver.
 
 ### Done
 

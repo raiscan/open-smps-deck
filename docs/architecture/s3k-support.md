@@ -8,7 +8,7 @@ export. Retail coverage requires whole-track tests of the reached semantics.
 
 This matrix covers the `project-core` / `headless` / `studio` path. The retired
 legacy tracker (tag `legacy-final`) confers no support here.
-Playback uses the exact OpenGGF revision recorded in
+Playback uses OpenSMPS from the exact OpenGGF revision recorded in
 [openggf-audio.lock.json](../../upstream/openggf-audio.lock.json).
 
 ## Current application boundary

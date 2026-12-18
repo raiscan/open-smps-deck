@@ -3,7 +3,10 @@ name: opensmpsdeck
 description: Use when reconstructing Mega Drive music from a local mix, a Suno download, or aligned MIDI and audio, inspecting SMPS note decisions, proposing arrangement edits, or preparing audio and S3K exports for review.
 ---
 
-# Reconstruct and review an S3K arrangement
+# Reconstruct and review an S3K arrangement in OpenSMPS-Deck
+
+OpenSMPS-Deck is the studio and CLI. Both play music through OpenSMPS,
+OpenGGF’s implementation of the SMPS sound driver.
 
 Use the packaged headless JAR or the local MCP server. Build and connect
 them with the [external-agent setup guide](../../docs/user-guide/agents.md).

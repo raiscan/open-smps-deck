@@ -84,6 +84,9 @@ class McpServerTest {
                 """);
         assertEquals(2, old.size());
         assertEquals("2025-06-18", old.getFirst().getAsJsonObject("result").get("protocolVersion").getAsString());
+        var info = old.getFirst().getAsJsonObject("result").getAsJsonObject("serverInfo");
+        assertEquals("opensmpsdeck", info.get("name").getAsString());
+        assertEquals("OpenSMPS-Deck", info.get("title").getAsString());
         var tools = old.getLast().getAsJsonObject("result").getAsJsonArray("tools");
         assertEquals(40, tools.size());
         var names = tools.asList().stream().map(tool -> tool.getAsJsonObject().get("name").getAsString()).toList();
@@ -101,7 +104,7 @@ class McpServerTest {
         var discovery = modern.get(1).getAsJsonObject("result");
         assertEquals("2026-07-28", discovery.getAsJsonArray("supportedVersions").get(0).getAsString());
         assertEquals("complete", discovery.get("resultType").getAsString());
-        assertTrue(discovery.getAsJsonObject("_meta").has("io.modelcontextprotocol/serverInfo"));
+        assertEquals(info, discovery.getAsJsonObject("_meta").getAsJsonObject("io.modelcontextprotocol/serverInfo"));
         assertEquals(-32602, errorCode(modern.getLast()));
     }
 

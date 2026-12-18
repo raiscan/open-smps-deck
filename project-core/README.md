@@ -1,4 +1,4 @@
-# Shared SMPS Studio project
+# OpenSMPS-Deck shared project format
 
 A UTF-8 JSON file is the authoring source for both the new editor and external
 agents. It is separate from the legacy `.osmpsd` tracker format. No running UI,

@@ -2,7 +2,7 @@
 
 ## Problem
 
-The MIDI importer (`2026-06-11-midi-import-design.md`) reconstructs *notes* from stem exports, but instruments are assigned from generic banks or GM-based suggestions — the result does not sound like the source song. The stem WAVs contain exactly what each instrument sounds like, and OpenSMPSDeck has an exact YM2612 emulator in-process (`Ym2612Chip`), which makes instrument reconstruction a search problem: render candidate FM voices through the real chip and score them against audio sliced from the stem.
+The MIDI importer (`2026-06-11-midi-import-design.md`) reconstructs *notes* from stem exports, but instruments are assigned from generic banks or GM-based suggestions — the result does not sound like the source song. The stem WAVs contain exactly what each instrument sounds like, and OpenSMPS-Deck has an exact YM2612 emulator in-process (`Ym2612Chip`), which makes instrument reconstruction a search problem: render candidate FM voices through the real chip and score them against audio sliced from the stem.
 
 Two concrete capabilities:
 

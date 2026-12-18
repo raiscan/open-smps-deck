@@ -1,4 +1,4 @@
-# OpenSMPSDeck Implementation Plan
+# OpenSMPS-Deck Implementation Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 21, JavaFX, Maven multi-module, javax.sound.sampled for audio output. Synth core copied from sonic-engine's `com.openggf.audio` package.
 
-**Source reference:** Synth core lives in `C:\Users\farre\IdeaProjects\sonic-engine\src\main\java\com\openggf\audio\`. Design doc at `docs/plans/2026-02-28-opensmpsdeck-design.md`.
+The [OpenSMPS-Deck design](2026-02-28-opensmps-deck-design.md) uses the synth core from `src/main/java/com/openggf/audio/` in the sonic-engine checkout.
 
 ---
 
@@ -43,7 +43,7 @@ Create `pom.xml`:
     <artifactId>opensmpsdeck-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
-    <name>OpenSMPSDeck</name>
+    <name>OpenSMPS-Deck</name>
 
     <properties>
         <maven.compiler.source>21</maven.compiler.source>
@@ -88,7 +88,7 @@ Create `synth-core/pom.xml`:
     </parent>
 
     <artifactId>synth-core</artifactId>
-    <name>OpenSMPSDeck Synth Core</name>
+    <name>OpenSMPS-Deck Synth Core</name>
 
     <dependencies>
         <dependency>
@@ -117,7 +117,7 @@ Create `app/pom.xml`:
     </parent>
 
     <artifactId>opensmpsdeck-app</artifactId>
-    <name>OpenSMPSDeck Application</name>
+    <name>OpenSMPS-Deck Application</name>
 
     <dependencies>
         <dependency>
@@ -636,7 +636,7 @@ public class AudioOutput {
 
         running = true;
         paused = false;
-        audioThread = new Thread(this::audioLoop, "OpenSMPSDeck-Audio");
+        audioThread = new Thread(this::audioLoop, "OpenSMPS-Deck-Audio");
         audioThread.setDaemon(true);
         audioThread.start();
     }

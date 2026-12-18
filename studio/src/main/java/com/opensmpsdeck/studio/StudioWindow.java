@@ -126,7 +126,8 @@ public final class StudioWindow implements AutoCloseable {
     private Label label(String text,String style){Label l=new Label(text);l.getStyleClass().add(style);return l;}
     private Region spacer(){Region r=new Region();HBox.setHgrow(r,Priority.ALWAYS);return r;}
     private void build() {
-        Label brand=label("OPEN / SMPS","brand");
+        Label brand=label(DeckNames.PRODUCT,"brand");
+        brand.setMinWidth(Region.USE_PREF_SIZE);
         romImport=button("Import S3&K…",this::importRom);
         romImport.setId("import-s3k");
         Button sunoImport=button("Import Suno folder…",this::importSuno);
@@ -304,7 +305,7 @@ public final class StudioWindow implements AutoCloseable {
     private void refreshStatus(){
         if(document==null)return;
         title.setText(document.project().name()+(document.dirty()?"  *":""));
-        stage.setTitle(document.project().name()+(document.dirty()?" *":"")+" — OpenSMPS Studio");
+        stage.setTitle(document.project().name()+(document.dirty()?" *":"")+" — "+DeckNames.PRODUCT);
         boolean invalid=document.message().startsWith("Cannot refresh:")||document.message().startsWith("Save failed:");
         fileState.setText((document.conflicted()?"CONFLICT  ·  ":invalid?"INVALID FILE  ·  ":document.dirty()?"UNSAVED  ·  ":"LIVE  ·  ")+document.path().getFileName()+"  —  "+document.message()
                 +(document.project().detachedFromReconstruction()?"  ·  Detached from reconstruction":""));
@@ -1052,7 +1053,13 @@ public final class StudioWindow implements AutoCloseable {
         stage.requestFocus();
     }
 
-    private FileChooser chooser(String heading,String extension){FileChooser chooser=new FileChooser();chooser.setTitle(heading);chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(extension.equals("json")?"SMPS Studio project":"Export ("+extension+")","*."+extension));return chooser;}
+    private FileChooser chooser(String heading,String extension){
+        FileChooser chooser=new FileChooser();
+        chooser.setTitle(heading);
+        String label=extension.equals("json")?DeckNames.PRODUCT+" project":"Export ("+extension+")";
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(label,"*."+extension));
+        return chooser;
+    }
     private void open() {
         if (!confirmLeave()) return;
         var file = chooser("Open shared project", "json").showOpenDialog(stage);

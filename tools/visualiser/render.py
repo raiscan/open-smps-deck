@@ -111,7 +111,7 @@ def main():
     parser.add_argument('output', type=Path, help='New .mp4 movie or .png still')
     parser.add_argument('--title', required=True)
     parser.add_argument('--mix', required=True, type=Path, help='Master PCM WAV')
-    parser.add_argument('--stems', required=True, type=Path, help='Deck WAV stem directory')
+    parser.add_argument('--stems', required=True, type=Path, help='OpenSMPS-Deck WAV stem directory')
     parser.add_argument('--screen', type=Path, help='Synchronous movie to replace the built-in roll')
     parser.add_argument('--events', type=Path, help='Timed labels and MIDI pitches in JSON')
     parser.add_argument('--height', type=int, choices=(1080, 2160), default=1080)

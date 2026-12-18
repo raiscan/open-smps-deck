@@ -2,7 +2,7 @@
 
 ## Goal
 
-Add FM voice editor, PSG envelope editor, and instrument panel to OpenSMPSDeck, enabling visual creation and editing of SMPS instruments with real-time audio preview.
+Add FM voice editor, PSG envelope editor, and instrument panel to OpenSMPS-Deck, enabling visual creation and editing of SMPS instruments with real-time audio preview.
 
 ## Components
 

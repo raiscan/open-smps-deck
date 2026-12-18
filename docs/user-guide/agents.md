@@ -33,7 +33,7 @@ to replay and inspect outcomes after main changes. Use
 
 ## Build the JAR and install the skill
 
-From the OpenSMPSDeck checkout:
+From the OpenSMPS-Deck checkout:
 
 ```sh
 mvn -B -pl headless -am package

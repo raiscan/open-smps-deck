@@ -1,14 +1,18 @@
-# OpenSMPSDeck
+# OpenSMPS-Deck
 
-OpenSMPSDeck is an S3K-first SMPS music studio for the Sega Mega Drive /
-Genesis. The JavaFX Timeline Studio and headless CLI share the same
-`.smps.json` project format. Edit linked clips and notes in Studio, or inspect
-and edit the native bank of an imported S3&K song.
+OpenSMPS-Deck is a music studio for the Sega Mega Drive / Genesis, with a
+focus on Sonic 3 & Knuckles (S3K). The JavaFX Timeline Studio and headless
+CLI share the same `.smps.json` project format. Edit linked clips and notes
+in Studio, or inspect and edit the native bank of an imported S3&K song.
+
+Both use **OpenSMPS**, OpenGGF’s implementation of the SMPS sound driver.
+The [pinned OpenGGF audio module](openggf-audio/README.md) supplies the
+driver and chip emulators for playback.
 
 Agents work directly on project files. Studio automatically refreshes an open
 project after a valid external edit when there are no unsaved local changes.
 The CLI can validate, compile and render the same project without opening
-Studio. Both use the [pinned OpenGGF audio core](openggf-audio/README.md) for playback.
+Studio.
 
 ## Build and run
 
@@ -44,4 +48,4 @@ The previous tracker is preserved at the `legacy-final` Git tag.
 
 ## License
 
-OpenSMPSDeck is licensed under the [GNU General Public License v3.0](LICENSE).
+OpenSMPS-Deck is licensed under the [GNU General Public License v3.0](LICENSE).

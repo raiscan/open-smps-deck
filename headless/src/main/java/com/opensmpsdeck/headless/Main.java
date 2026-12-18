@@ -2,6 +2,7 @@ package com.opensmpsdeck.headless;
 
 import com.opensmpsdeck.headless.bench.BenchCli;
 import com.opensmpsdeck.headless.rom.RomCli;
+import com.opensmpsdeck.project.DeckNames;
 import com.opensmpsdeck.project.DemoProject;
 import com.opensmpsdeck.project.ProjectCompiler;
 import com.opensmpsdeck.project.ProjectFiles;
@@ -334,7 +335,8 @@ public final class Main {
         }
         if (report != null) out.println(report.summary());
         out.println("Rendered " + range.count() + " presentations to " + output
-                + " (48 kHz stereo, pinned OpenGGF " + (playback == null ? "S3K" : playback.target().name()) + " accurate core)");
+                + " (48 kHz stereo, " + DeckNames.DRIVER + " " + (playback == null ? "S3K" : playback.target().name())
+                + " driver, pinned OpenGGF accurate core)");
     }
 
     private static List<Path> parseRoms(String[] args, int at) {
@@ -388,10 +390,7 @@ public final class Main {
     }
 
     private static void usage(PrintStream out) {
-        out.println("  validate-package PKG [--rom PATH ...] [--render OUT.wav --frames N]");
-        out.println("  inspect-package PKG");
-        out.println("  render-package PKG OUT.wav [--rom PATH ...] [--frames N]");
-        out.println("  stock-table build ROM OUT.json [--driver DRIVER] [--rom REVISION ...]");
+        out.println(DeckNames.PRODUCT + " — Mega Drive / Genesis music tools");
         out.println("Usage: java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar demo OUTPUT.wav [--frames N]");
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar render INPUT.bin OUTPUT.wav [--frames N]");
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar demo-project OUTPUT.json");
@@ -407,6 +406,10 @@ public final class Main {
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar inspect-project PROJECT.json");
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar compile-project PROJECT.json OUTPUT.bin [--linear]");
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar compile-package PROJECT.json OUTPUT.smps.zip [--rom PATH] [--portable [--driver s1|s2|s3k|candescence] [--speed-up-tempo S3K_BYTE] [--strict-tempo] [--retail-patch]]");
+        out.println("       validate-package PKG [--rom PATH ...] [--render OUT.wav --frames N]");
+        out.println("       inspect-package PKG");
+        out.println("       render-package PKG OUT.wav [--rom PATH ...] [--frames N]");
+        out.println("       stock-table build ROM OUT.json [--driver DRIVER] [--rom REVISION ...]");
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar render-project PROJECT.json OUTPUT.wav [--frames N] [--linear] [--force] [--loudness off|-14] [--json]");
         out.println("           [--solo LANES] [--mute LANES] [--start S] [--end S]");
         out.println("           [--previous-project PROJECT.json --previous-frames N]");

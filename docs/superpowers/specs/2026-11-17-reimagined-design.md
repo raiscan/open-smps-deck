@@ -1,9 +1,9 @@
-# OpenSMPSDeck reboot: direction and first delivery
+# OpenSMPS-Deck reboot: direction and first delivery
 
 ## Intent
 
 Build a modern SMPS music workspace that a human or an external agent can use
-to produce tracks for OpenGGF's actual driver and chips. The primary long-term
+to produce tracks for OpenSMPS and OpenGGF’s chip emulators. The primary long-term
 workflow is an external agent reconstructing a Suno song as faithfully as the
 hardware permits. Human composition is also a first-class use case.
 

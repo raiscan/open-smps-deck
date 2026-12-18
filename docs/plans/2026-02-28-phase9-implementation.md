@@ -97,7 +97,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Reads and writes OpenSMPS Voice Map (.ovm) files.
+ * Reads and writes OpenSMPS-Deck Voice Map (.ovm) files.
  * Format is JSON with hex-encoded voice/envelope data, matching ProjectFile conventions.
  */
 public final class VoiceBankFile {

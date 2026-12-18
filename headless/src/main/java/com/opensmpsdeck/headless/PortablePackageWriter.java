@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 import com.opensmpsdeck.project.AssetOrigin;
 import com.opensmpsdeck.project.CompiledProject;
 import com.opensmpsdeck.project.DacSample;
+import com.opensmpsdeck.project.DeckNames;
 import com.opensmpsdeck.project.Envelope;
 import com.opensmpsdeck.project.NativeProgram;
 import com.opensmpsdeck.project.ProjectCompiler;
@@ -384,7 +385,7 @@ final class PortablePackageWriter {
         try (var resource = PortablePackageWriter.class.getResourceAsStream("/openggf-audio.lock.json")) {
             if (resource == null) throw new IOException("Missing pinned audio revision");
             var lock = JsonParser.parseReader(new InputStreamReader(resource, StandardCharsets.UTF_8)).getAsJsonObject();
-            return new Generator("OpenSMPSDeck", "0.1.0-SNAPSHOT", lock.get("revision").getAsString());
+            return new Generator(DeckNames.PRODUCT, "0.1.0-SNAPSHOT", lock.get("revision").getAsString());
         }
     }
 }

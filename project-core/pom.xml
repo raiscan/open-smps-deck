@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <parent><groupId>com.opensmps</groupId><artifactId>opensmpsdeck-parent</artifactId><version>0.1.0-SNAPSHOT</version></parent>
     <artifactId>project-core</artifactId>
-    <name>OpenSMPSDeck - Shared Project</name>
+    <name>OpenSMPS-Deck - Shared Project</name>
     <properties>
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>

@@ -1,6 +1,6 @@
 # Per-stem transcription bakeoff
 
-Compare alternative MIDI inputs to the same OpenSMPSDeck reconstruction. This is
+Compare alternative MIDI inputs to the same OpenSMPS-Deck reconstruction. This is
 an offline experiment with local ROM and catalogue inputs. See [RESULTS.md](RESULTS.md)
 for the results and [the benchmark guide](../../docs/architecture/benchmark.md)
 for the native metrics.

@@ -1,12 +1,14 @@
 # AGENTS.md
 
-OpenSMPSDeck is an S3K-first Sega Mega Drive music studio and headless CLI.
-Both use the shared `.smps.json` project format and pinned OpenGGF playback.
+**OpenSMPS-Deck** is the S3K-first Sega Mega Drive music studio and headless CLI.
+Both use the shared `.smps.json` project format and **OpenSMPS**, OpenGGF’s
+implementation of the SMPS sound driver. Keep the hyphen in the product name
+and preserve existing identifiers such as `opensmpsdeck` and `OPENSMPSDECK_*`.
 See [CLAUDE.md](CLAUDE.md) for the module map and build commands.
 
 ## Arrangement workflow
 
-Install the [OpenSMPSDeck skill](skills/opensmpsdeck/SKILL.md) by linking its
+Install the [OpenSMPS-Deck skill](skills/opensmpsdeck/SKILL.md) by linking its
 folder into `~/.claude/skills` for Claude Code or `~/.agents/skills` for Codex.
 The [external-agent guide](docs/user-guide/agents.md) has the build, install
 and MCP setup commands.

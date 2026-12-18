@@ -1,4 +1,4 @@
-"""Time-domain scopes for Deck stem exports. The stereo master is never rebuilt from stems."""
+"""Time-domain scopes for OpenSMPS-Deck stem exports. The stereo master is never rebuilt from stems."""
 
 from array import array
 from bisect import bisect_right

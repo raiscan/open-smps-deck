@@ -1,7 +1,7 @@
 # Portable SMPS song package
 
-This normative contract covers the OpenSMPSDeck writer and reader, the
-OpenSMPSDeck disassembly kit, and the OpenGGF `smpsPackage` track kind.
+This normative contract covers the OpenSMPS-Deck writer and reader, the
+OpenSMPS-Deck disassembly kit, and the OpenGGF `smpsPackage` track kind.
 Record implementation deviations here and in the corresponding PR.
 
 Keywords: MUST, MUST NOT and SHOULD as in RFC 2119.
@@ -66,7 +66,7 @@ Keywords: MUST, MUST NOT and SHOULD as in RFC 2119.
     "license": null,
     "rights": {"composition": null, "notes": null}
   },
-  "generator": {"tool": "OpenSMPSDeck", "version": "0.1.0-SNAPSHOT",
+  "generator": {"tool": "OpenSMPS-Deck", "version": "0.1.0-SNAPSHOT",
                 "openggfAudio": "<40-hex pinned OpenGGF revision>"},
   "provenance": {
     "containsRomDerivedData": false,
@@ -108,7 +108,9 @@ The fields are:
   add `LICENSE.txt` containing only the expression and the authors.
 - `package.rights`: free text supplied by the author, or null. It is never
   validated.
-- `generator.version` and `generator.openggfAudio` are informational.
+- `generator.tool` is a nonblank display name. OpenSMPS-Deck accepts packages
+  written under earlier names. `generator.version` and `generator.openggfAudio`
+  are informational.
   `openggfAudio` is the pinned revision from `upstream/openggf-audio.lock.json`.
 - `provenance`:
   - `containsRomDerivedData`: true if **any embedded byte** (an asset file,
@@ -295,7 +297,7 @@ kind's validity rules (§3.4) and hash to `resultSha256`.
   `base` and `headerOffset` MUST be 0. Its 16-bit big-endian header pointers
   are relative to the song start. For S2, `headerOffset` MUST be 0 and
   `base` is 0 (normalized) or 32768 (absolute Z80 window). Subtract `base`
-  from its little-endian pointer words. OpenSMPSDeck compiles both to base
+  from its little-endian pointer words. OpenSMPS-Deck compiles both to base
   zero. S1/S2 bank tracks precede the local 25-byte voice table, if any.
   The header is the voice pointer, FM/DAC count, PSG count, timing divisor,
   tempo, then four-byte FM/DAC entries and six-byte PSG entries. Slot zero
@@ -314,7 +316,7 @@ kind's validity rules (§3.4) and hash to `resultSha256`.
   false when the traversal cannot prove that it found every pointer, for
   example in unreached bytes of an imported bank.
 
-## 5. Playback mapping (OpenGGF and OpenSMPSDeck)
+## 5. Playback mapping (OpenGGF and OpenSMPS-Deck)
 
 1. Verify the manifest, the entries, the hashes and the limits.
 2. For each reference, resolve the ROM payload as in §3.1 and check
@@ -335,8 +337,8 @@ kind's validity rules (§3.4) and hash to `resultSha256`.
    var dac = new DacData(sampleIndex -> pcm, note -> new DacEntry(sampleIndex, rate), 297);
    ```
 
-   OpenGGF then calls `playSmps(data, dac)`. OpenSMPSDeck renders through
-   `S3kRenderer`.
+   OpenGGF then calls `playSmps(data, dac)`. OpenSMPS-Deck renders through
+   `S3kRenderer`. Both use the OpenSMPS driver.
 
 5. For S1, construct `new Sonic1SmpsData(bank)` and install an array whose
    index `slot - 1` contains the PSG binding bytes. For S2, construct
@@ -393,13 +395,13 @@ compressed driver are identical across the two tested revisions.
   ranges of changed or extension bytes. A bank equal to its base has no
   runs. Truncation alone also needs no runs. The stored delta is at most
   98,306 bytes (§8).
-- `source` MUST be null. OpenSMPSDeck's v5 source stores a complete bank,
+- `source` MUST be null. OpenSMPS-Deck's v5 source stores a complete bank,
   so `--retail-patch` implies `--no-source`. The source-free writer also
   omits unbound stock envelopes with no locator, such as raw ROM modulation
   data kept for editing. The patch MUST set `containsRetailSongData: false`,
   include `DERIVED_FROM_RETAIL_SONG`, and omit `RETAIL_SONG_DATA`.
   Independently embedded ROM-derived assets still emit `ROM_DERIVED_DATA`.
-- OpenSMPSDeck accepts `--retail-patch` on `compile-package --portable` or
+- OpenSMPS-Deck accepts `--retail-patch` on `compile-package --portable` or
   `export --format portable|mod`, and `retailPatch: true` in MCP
   `project_export`. A writer with a ROM MUST verify the base hash and
   rebuild the delta to check the result hash before writing. Without a ROM,
@@ -418,7 +420,7 @@ compressed driver are identical across the two tested revisions.
   for a base mismatch, and the expected and actual hashes for an assembled
   bank mismatch. Missing ROM diagnostics name the base game and song ID.
 
-## 6. Project-format provenance (OpenSMPSDeck)
+## 6. Project-format provenance (OpenSMPS-Deck)
 
 ### 6.1 Fields
 
@@ -448,7 +450,7 @@ source with `--no-source` when the project does not need to be editable.
 
 ### 6.3 Public stock table
 
-Committed to OpenSMPSDeck, the table contains **hashes only, never payloads**.
+Committed to OpenSMPS-Deck, the table contains **hashes only, never payloads**.
 Each entry is `{game, kind, table, locator..., length, sha256}`, plus `BANK`
 entries `{game, songId, length, sha256}` for retail banks, used to detect
 retail song data. A command generates it from a local ROM, and the
@@ -529,7 +531,7 @@ follows these steps.
    failures through the existing track-disable and stock fallback path.
 
 
-## OpenSMPSDeck implementation
+## OpenSMPS-Deck implementation
 
 The [headless guide](../../headless/README.md#portable-song-packages) lists
 the CLI options and MCP tools. `validate-package` checks a package with stock

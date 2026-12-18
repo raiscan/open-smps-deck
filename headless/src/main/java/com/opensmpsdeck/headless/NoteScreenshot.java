@@ -11,6 +11,7 @@ import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
+import com.opensmpsdeck.project.DeckNames;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -95,7 +96,7 @@ public final class NoteScreenshot {
             if (found != null && ref.equals(found.block.reference())) return found;
             throw new IOException("No local payload for lasso reference " + ref);
         }
-        throw new IOException("No OpenSMPSDeck lasso payload or readable reference in the image");
+        throw new IOException("No " + DeckNames.PRODUCT + " lasso payload or readable reference in the image");
     }
 
     private static Decoded decoded(String method, String payload) {
