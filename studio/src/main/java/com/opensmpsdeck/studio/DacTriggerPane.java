@@ -5,6 +5,7 @@ import com.opensmpsdeck.project.ProjectEdits;
 import com.opensmpsdeck.project.SampleTrigger;
 import com.opensmpsdeck.project.Sequence;
 import com.opensmpsdeck.project.StudioProject;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
@@ -12,6 +13,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
@@ -30,6 +32,7 @@ final class DacTriggerPane extends BorderPane {
     static final int GUTTER = 134;
     static final int HEADER = 27;
     private static final int ROW = 30;
+    private static final String GRID_HINT = "Double-click a sample row to add a hit. A new hit cuts the previous sample.";
     private static final int SCALE = 9;
     private static final Color BACKGROUND = Color.web("#101722");
     private static final Color GUTTER_COLOR = Color.web("#172130");
@@ -80,12 +83,21 @@ final class DacTriggerPane extends BorderPane {
         delete = button("Delete hit", "delete-trigger", this::deleteSelected);
         editSample = button("Edit sample…", "edit-trigger-sample", () -> openSample.accept(sample.getValue()));
         var reload = button("Reset form", "reload-trigger", this::reloadForm);
+        hint.setId("trigger-hint");
         hint.setWrapText(true);
         hint.getStyleClass().add("muted");
         var actions = new FlowPane(7, 6, new Label("Tick"), tick, new Label("Sample"),
                 sample, add, apply, delete, reload, editSample);
         var tools = new VBox(6, actions, hint);
-        tools.setPadding(new Insets(9));
+        // At double scale the buttons can wrap above the grid. Keep room for
+        // the ruler and first hit row. Only the ordinary tip can move out of
+        // the way, never the stale-edit or missing-sample warning.
+        var shortPane = heightProperty().lessThan(185);
+        tools.paddingProperty().bind(Bindings.when(shortPane).then(new Insets(4, 9, 4, 9)).otherwise(new Insets(9)));
+        var tipOnly = shortPane.and(hint.textProperty().isEqualTo(GRID_HINT));
+        hint.visibleProperty().bind(tipOnly.not());
+        hint.managedProperty().bind(hint.visibleProperty());
+        grid.scroll.tooltipProperty().bind(Bindings.when(tipOnly).then(new Tooltip(GRID_HINT)).otherwise((Tooltip) null));
         setTop(tools);
         grid.canvas.setId("dac-trigger-grid");
         setCenter(grid.scroll);
@@ -193,7 +205,7 @@ final class DacTriggerPane extends BorderPane {
         editSample.setDisable(!hasSample);
         if (stale) hint.setText("The source changed on disk. Reset form to edit the current hits.");
         else if (samples().isEmpty()) hint.setText("Import a sample in Assets → DAC samples to add hits.");
-        else hint.setText("Double-click a sample row to add a hit. A new hit cuts the previous sample.");
+        else hint.setText(GRID_HINT);
     }
 
     private int parseTick() {

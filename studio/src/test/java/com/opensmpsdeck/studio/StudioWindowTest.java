@@ -1036,6 +1036,28 @@ class StudioWindowTest {
         assertEquals(imported.id(),ProjectFiles.load(file).project().sequences().getLast().triggers().getFirst().sampleId());
     }
 
+    @Test void shortDacEditorKeepsWarningsVisibleAndMovesOnlyTheTip() throws Exception {
+        fx(() -> {
+            var editor = new DacTriggerPane(edit -> fail(), error -> fail(error), sample -> fail());
+            var empty = ProjectEdits.addSequence(DemoProject.create(),
+                    new Sequence("drums", "Drums", "DAC", 24, null, 127, List.of()));
+            editor.resize(510, 158);
+            editor.setSource(empty, empty.sequences().getLast());
+            var hint = (Label) editor.lookup("#trigger-hint");
+            assertTrue(hint.isVisible() && hint.isManaged());
+            assertNull(editor.grid.scroll.getTooltip());
+
+            var ready = ProjectEdits.addSample(empty, DacSample.of("kick", "Kick", 12, new byte[]{0, 64}));
+            editor.setSource(ready, ready.sequences().getLast());
+            assertFalse(hint.isVisible() || hint.isManaged());
+            assertEquals(hint.getText(), editor.grid.scroll.getTooltip().getText());
+            editor.resize(510, 300);
+            assertTrue(hint.isVisible() && hint.isManaged());
+            assertNull(editor.grid.scroll.getTooltip());
+            return null;
+        });
+    }
+
     @Test void dacTriggerDraftCannotOverwriteAnAgentChange() throws Exception {
         StudioProject base=ProjectEdits.addSample(DemoProject.create(),
                 DacSample.of("kick","Kick",12,new byte[]{(byte)128,(byte)220}));
@@ -1052,6 +1074,10 @@ class StudioWindowTest {
         await(()->window.document().project().sequences().getLast().triggers().getFirst().tick()==12);
         fx(()->{
             assertEquals("9",((TextField)window.scene().lookup("#trigger-tick")).getText());
+            window.triggers.resize(510, 158);
+            var hint = (Label) window.triggers.lookup("#trigger-hint");
+            assertTrue(hint.isVisible() && hint.isManaged());
+            assertTrue(hint.getText().contains("changed on disk"));
             button("apply-trigger").fire();
             assertFalse(window.document().dirty());
             assertEquals(12,window.document().project().sequences().getLast().triggers().getFirst().tick());
