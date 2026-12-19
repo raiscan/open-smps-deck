@@ -1,33 +1,44 @@
-# OpenSMPS-Deck User Guide
+# OpenSMPS-Deck user guide
 
-OpenSMPS-Deck is a music studio for the Sega Mega Drive / Genesis. For the
-current editor and CLI, see the [Timeline Studio guide](studio.md) and
-[headless CLI guide](../../headless/README.md). Both use OpenSMPS, OpenGGF’s
-implementation of the SMPS driver.
+If you’ve never written a note for the Mega Drive, start with *Lantern walk*.
+It’s eight bars long. You can hear the individual parts, pull the tune to
+bits and put it back together again. Studio keeps the original for you.
 
-The tracker chapters below cover the earlier version of OpenSMPS-Deck
-preserved at the `legacy-final` Git tag.
+1. [Get it playing](01-quick-start.md) and change one note.
+2. [Write a new part](02-tutorial-first-song.md), give the song an ending,
+   change the tempo and save a WAV.
+3. [Find your way round Studio](03-interface-overview.md) or look up a
+   [keyboard shortcut](11-keyboard-reference.md).
 
-## Where to Start
+## Which example should I open?
 
-- **New to trackers** -- Start with [Quick Start](01-quick-start.md) to make your first sound, then follow [Tutorial: Your First Song](02-tutorial-first-song.md) for a full walkthrough.
-- **Experienced tracker user** -- Read the [Interface Overview](03-interface-overview.md) to get oriented, then jump to whichever reference chapter you need.
-- **ROM hacker / Sonic modder** -- Head straight to [Importing](10-importing.md) to bring in existing music and [SMPS Modes](12-smps-modes.md) to understand driver differences.
+Click **Start** in Studio. All six songs work without a ROM. You can also
+read their [project files](../../examples/) in the repository.
 
-## Chapters
+| Example | Something to try |
+| --- | --- |
+| [Lantern walk](../../examples/lantern-walk.smps.json) | [Edit notes](07-tracker-grid.md) in the opening tune and hear the change four bars later. |
+| [Signal garden](../../examples/signal-garden.smps.json) | Open the [linked choruses](08-chains-and-phrases.md) and find the rhythm section inside them. |
+| [Native controls](../../examples/native-controls.smps.json) | Find the commands that make notes wobble and move between your speakers in the [recipes](recipes.md). |
+| [Voices and envelopes](../../examples/voices-and-envelopes.smps.json) | Change the [FM sound](04-fm-voice-editor.md) and the way a [PSG note dies away](05-psg-envelopes.md). |
+| [DAC percussion](../../examples/dac-percussion.smps.json) | Turn a [kick drum into a tom](06-dac-samples.md) and put it in the song. |
+| [Evening clock](../../examples/native-evening-clock.smps.json) | See the [native bank](../architecture/native-bank-source.md) behind the music. This one’s for anyone who wants to look at the bytes. |
 
-1. [Quick Start](01-quick-start.md) -- Make your first sound in two minutes
-2. [Tutorial: Your First Song](02-tutorial-first-song.md) -- Full walkthrough from instruments to export
-3. [Interface Overview](03-interface-overview.md) -- Main window layout and controls
-4. [FM Voice Editor](04-fm-voice-editor.md) -- Creating and editing FM instrument timbres
-5. [PSG Envelopes](05-psg-envelopes.md) -- Shaping PSG channel volume curves
-6. [DAC Samples](06-dac-samples.md) -- Importing and using audio samples
-7. [Tracker Grid](07-tracker-grid.md) -- Note entry, editing, and navigation
-8. [Chains and Phrases](08-chains-and-phrases.md) -- Song structure and arrangement
-9. [Playback and Export](09-playback-and-export.md) -- Playing, rendering, and exporting
-10. [Importing](10-importing.md) -- Bringing in existing music and voices
-11. [Keyboard Reference](11-keyboard-reference.md) -- Complete shortcut cheat sheet
-12. [SMPS Modes](12-smps-modes.md) -- S1, S2, and S3K driver differences
-13. [Glossary](13-glossary.md) -- Definitions of key terms
-14. [Test in game](14-test-in-game.md) -- Hear your song in Sonic 3 & Knuckles
-15. [External agents](agents.md) -- Reconstruct S3K music and iterate on Studio reviews with Claude Code or Codex
+## Working on your own music
+
+- [Bring music in](10-importing.md) from a cartridge dump, a recording or a Suno download.
+- [Collect a set of sounds](recipes.md#your-own-instrument-catalogue) to use again in your next song.
+- [Choose the right driver and tempo](12-smps-modes.md) for your project.
+- [Play and export](09-playback-and-export.md) a mix, stems or driver data.
+- [Test in game](14-test-in-game.md) with your own clean cartridge image.
+- [Work with an agent](agents.md) through the command line or MCP, if you want to.
+
+## Reference
+
+The [glossary](13-glossary.md) explains the musical and hardware terms.
+The [Studio reference](studio.md) covers native commands, assets, recovery
+and reconstruction review. For scripts and tools, see the
+[headless CLI](../../headless/README.md), [project format](../../project-core/README.md)
+and [S3K support matrix](../architecture/s3k-support.md).
+
+The earlier tracker is preserved at the `legacy-final` Git tag.

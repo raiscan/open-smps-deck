@@ -1,113 +1,282 @@
-# Interface Overview
+# Interface overview
 
-The main window organizes your workspace into a menu bar, transport controls, and tabbed song editors.
+This page walks round the Studio window as it looks with *Lantern walk* open,
+from the buttons along the top to the status bar at the bottom. The
+[quick start](01-quick-start.md) and [tutorial](02-tutorial-first-song.md)
+use most of it. Come back here when you want to know what something does.
 
-## Overview
+## The main window at a glance
 
-Every element of the interface maps directly to a part of the SMPS data model. The **Transport Bar** controls song-level settings (tempo, timing, driver mode), the **Tracker Grid** gives you a decoded view over raw SMPS bytecode, and the **Instrument Panel** manages FM voices and PSG envelopes. The **Song View**, **Chain Strip**, and **Breadcrumb Bar** provide hierarchical navigation through the song structure (Song -> Chain -> Phrase). You can open multiple songs at once -- each lives in its own tab.
+![Studio with Lantern walk open on the timeline and a note selected](images/lantern-walk.png)
 
-## Main Window Layout
+The **top bar** stays put when you change songs. **Start** opens the six
+examples and your recent projects. **▶** beside a title plays the bundled
+original without changing your files. Click the title to open your copy.
+If you’ve got a song open, **Esc** or
+**Back to** takes you back to it. The **project bar** below holds the
+transport, song settings, export and save controls. The **file line**
+shows whether the file on disk matches what you’re editing.
 
-The window is organized top-to-bottom in three regions:
+The reusable parts live on the left. The **arrangement timeline** in the
+middle shows where they play, with the **source editor** underneath.
+The **clip inspector** on the right shows the selected placement. Look at
+the bottom left for a message after an edit, especially if nothing moved.
 
-1. **Menu Bar** -- file operations, import, and export commands.
-2. **Transport Bar** -- playback controls plus tempo, timing, and SMPS mode settings.
-3. **Tab Pane** -- one tab per open song, plus a **[+]** tab to create new songs.
+## Ideas behind the layout
 
-Each song tab contains panels arranged inside a border layout:
+- **Sequences and clips.** A sequence holds notes. A clip places a sequence
+  on a lane at a start time and for a length. Clips are linked to their
+  sequence. Edit the notes once and every clip that plays them changes. A
+  clip longer than its sequence repeats it, and the last repeat can be
+  partial.
+- **Lanes are hardware channels.** **FM1**–**FM5** are YM2612 FM channels.
+  **PSG1**–**PSG3** are SN76489 square-wave channels. PSG3 can also drive the
+  noise channel through a PSG noise command. **DAC** plays samples through
+  the YM2612's sixth channel. Each lane plays one note at a time, so a chord
+  takes several lanes.
+- **Time is in ticks.** The song sets how many ticks make a beat. *Lantern
+  walk* uses 12. The ruler shows bars and beats, and the inspector shows exact
+  ticks. Studio shows the driver’s tempo value and the approximate BPM
+  beside it.
+- **The file is the project.** Studio edits a `.smps.json` file that the CLI
+  and agents can also edit. **Save** writes it back, and Studio picks up
+  outside changes on its own.
 
-| Position | Panel | Purpose |
-|----------|-------|---------|
-| Left | [Song View](08-chains-and-phrases.md) | Per-channel chain overview showing the song structure |
-| Center (top) | [Breadcrumb Bar](08-chains-and-phrases.md) | Navigation path (Song -> Chain -> Phrase) with click-to-navigate |
-| Center (upper) | [Chain Strip](08-chains-and-phrases.md) | Horizontal strip of clickable phrase cells for the active channel |
-| Center (main) | [Tracker Grid](07-tracker-grid.md) | Note entry and phrase editing across all 10 channels |
-| Right | [Instrument Panel](04-fm-voice-editor.md) | FM voice bank and PSG envelope management |
+## Top bar
 
-The **Song View** on the left shows all 10 channels and their chains at a glance. Clicking a channel in the **Song View** updates the **Chain Strip** to show that channel's phrase entries. Clicking a phrase cell in the **Chain Strip** loads the corresponding phrase into the **Tracker Grid**. The **Breadcrumb Bar** shows your current position in the hierarchy and lets you click to navigate back up. Edits in any panel mark the tab as dirty, indicated by an asterisk in the tab title.
+| Button | What it does |
+| --- | --- |
+| **Start** | Stops playback and shows examples, recent projects and the option to create a song. |
+| **New** | Asks for a file name, then opens an empty project with two starter FM voices. |
+| **Open…** | Opens another `.smps.json` project in this window. |
+| **Import S3&K…** | Imports a song from your own locked-on Sonic 3 & Knuckles cartridge image into a new project. It opens in a separate window if you already have a song open. See [Import S3&K music](studio.md#import-s3k-music). |
+| **Import Suno folder…** | Checks a Suno MIDI and stem download and starts a reconstruction. See [Import a Suno folder](studio.md#import-a-suno-folder). |
+| **Open reconstruction…** | Opens a reconstruction work directory in its own window. See [Inspect and edit a reconstruction](studio.md#inspect-and-edit-a-reconstruction). |
+| **ROM settings…** | Registers clean ROMs for stock assets, packages and Test in game. |
 
-## Menu Bar
+**New**, **Open…** and closing the window ask first if you have unsaved edits.
 
-The **Menu Bar** contains a single **File** menu with the following items:
+## Project bar
 
-### Project Commands
+The song name sits on the left. An asterisk after it means unsaved edits.
 
-| Item | Shortcut | Description |
-|------|----------|-------------|
-| **New** | `Ctrl+N` | Create a new empty song in a new tab |
-| **Open...** | `Ctrl+O` | Open an `.osmpsd` project file in a new tab |
-| **Save** | `Ctrl+S` | Save the active song to its current file, or prompt for a path if unsaved |
-| **Save As...** | `Ctrl+Shift+S` | Save the active song to a new file path |
+- **▶ Play** plays from the playhead, and **■ Stop** stops. **Space** does
+  both, as long as you're not typing in a text box.
+- **Song settings…** sets the song name, the native S3K tempo and the ticks
+  per beat. For an S3K song, the tempo is a delay value from 0 to 255.
+  Larger values slow the song down. Ticks per beat change the ruler and
+  leave the notes at their original lengths.
+- **Export…** lets you save WAV, MP3, VGM, raw S3K SMPS,
+  SMPS packages, portable packages, OpenGGF mods and disassembly kits. It
+  also has **ROM settings…** and **Test in game…**. See
+  [Playback and export](09-playback-and-export.md).
+- **Save** writes the project to its file. **Ctrl+S** does the same.
+- **Save as…** writes the project to a new file, then carries on editing the
+  new file. The old file keeps what you last saved there.
 
-### Export Commands
+## File line
 
-| Item | Shortcut | Description |
-|------|----------|-------------|
-| **Export SMPS...** | -- | Compile the song and write a raw SMPS `.bin` file |
-| **Export WAV...** | -- | Render the song to a `.wav` audio file (respects muted channels) |
+The file line starts with the file's state, then its name and the latest file
+message.
 
-### Import Commands
+| State | Meaning |
+| --- | --- |
+| `LIVE` | What you see matches the file. Studio watches it and refreshes when another program saves a valid change. |
+| `UNSAVED` | You have edits that aren't in the file yet. |
+| `CONFLICT` | The file changed on disk while you had unsaved edits. **Save** won't overwrite it. |
+| `INVALID FILE` | The file on disk can't be read as a project. Studio keeps showing the last valid version. |
 
-| Item | Shortcut | Description |
-|------|----------|-------------|
-| **Import Voices...** | -- | Browse SMPS binaries and select individual FM voices to add to the active song's voice bank |
-| **Import SMPS...** | -- | Import a raw SMPS binary (`.bin`, `.s3k`, `.sm2`, `.smp`) as a new song tab |
+When the file is in conflict or can't be read, a **Reload with recovery**
+button appears. It writes your current version to a recovery file beside the
+project, then loads the version on disk, so you settle the conflict without
+losing either side.
 
-### Voice Bank Commands
+**Review** opens the review sidebar in place of the inspector. A review adds a
+reference WAV to compare against and timestamped notes.
 
-| Item | Shortcut | Description |
-|------|----------|-------------|
-| **Import Voice Bank...** | -- | Load FM voices and PSG envelopes from an `.ovm` or `.rym2612` file into the active song |
-| **Export Voice Bank...** | -- | Save the active song's FM voices and PSG envelopes to an `.ovm` file |
+- **Add reference…** and a picker for the reference WAV.
+- **Render** plays the song, **Reference** plays the WAV and
+  **A/B** switches between them at the playhead when you press **R**.
+- **Loop selection**, which loops the selected clip. Once a loop is set, the
+  same button reads **Clear loop**.
+- **Add note**, which starts a review note at the loop, the selected clip or
+  the playhead. In the sidebar, **Resolve selected** closes a note.
 
-## Transport Bar
+[Review a reconstruction](studio.md#review-a-reconstruction) covers the
+review workflow.
 
-The **Transport Bar** sits directly below the menu bar. Controls are arranged left-to-right:
+## SEQUENCES
 
-### Playback Buttons
+Each card shows a sequence's name, type, length in ticks and note count.
+Click a card to open it in the source editor. Double-click to jump to its
+notes.
 
-| Button | Action |
-|--------|--------|
-| **Play** | Start playback from the beginning, or resume if paused |
-| **Stop** | Stop playback and reset the pause state |
-| **Pause** | Pause playback at the current position (press **Play** to resume) |
+- **+ Place on timeline** adds the selected sequence after the last clip on
+  the selected lane. If that lane is the wrong type, it uses the first lane of
+  the right type, such as FM1 or PSG1.
+- **+ New sequence** asks for a name and a channel type (**FM**, **PSG** or
+  **DAC**) and creates a one-bar sequence. New FM sequences use the first FM
+  voice in the project.
+- **Voices & assets** opens the **Assets** tab.
 
-### Song Settings
+You can also drag a card straight onto a lane. Group sequences appear here
+too, marked `Group`.
 
-| Control | Type | Range | Description |
-|---------|------|-------|-------------|
-| **Tempo** | Spinner | `1` -- `255` | Frames per beat. Lower values produce faster playback. |
-| **Div** | Spinner | `1` -- `8` | Dividing timing. Subdivides the tempo tick for finer rhythmic control. |
-| **Mode** | ComboBox | `S1`, `S2`, `S3K` | Target SMPS driver variant. `S1` is Sonic 1 (68k), `S2` is Sonic 2 (Z80), `S3K` is Sonic 3 & Knuckles (Z80). See [SMPS Modes](12-smps-modes.md) for details on how each mode affects sequencer behavior. |
+## Arrangement timeline
 
-All three settings write directly to the Song model when changed. Changing any value marks the song as dirty and fires immediately -- you do not need to confirm or apply.
+The bar above the timeline has the breadcrumb (**Song** at the top level), the
+**Groups** menu with **Group into sequence** and **Ungroup**, and a **ZOOM**
+slider.
 
-## Tabs
+The ruler shows bar numbers, with smaller marks for beats. Below it, each lane
+has two buttons beside its name.
 
-The **Tab Pane** fills the center of the window. Each open song gets its own tab.
+- **S** solos the lane. With any lane soloed, only soloed lanes play.
+- **M** mutes the lane, even if it's soloed.
 
-### Creating Tabs
+Solo and mute affect what you hear in Studio only. They aren't saved, and
+exports include every lane.
 
-Click the **[+]** tab at the far right to create a new empty song. You can also use `Ctrl+N` from the menu or open/import a file, which each create a new tab automatically.
+### Working with clips
 
-### Switching Tabs
+- **Click** a clip to select it and open its sequence below. **Ctrl-click**
+  or **Shift-click** adds clips to the selection, for grouping.
+- **Drag** a clip's body to move it in time or to another lane of the same
+  type. Moves snap to a quarter of a beat.
+- **Drag** a clip's right edge to repeat or trim it.
+- **Double-click** a clip to jump to its notes. Double-click a group to edit
+  inside it.
+- **Right-click** a clip for **Edit notes**, **Duplicate clip**, **Delete**
+  and **Play from here**. Right-click empty space for **Play from here**.
 
-Click any tab to switch to that song. When you switch tabs, the **Transport Bar** updates to reflect the selected song's tempo, dividing timing, and SMPS mode. The window title bar updates to show the active song's name.
+### Working with time
 
-### Tab Titles
+- **Click** the ruler to move the playhead, even while the song’s playing.
+- **Shift-drag** along the ruler to set a loop. **Clear loop** in the
+  **Review** toolbar removes it.
 
-Each tab displays its song's file name (if saved) or song name (if unsaved). When a song has unsaved changes, the title shows an asterisk suffix:
+Groups package several clips into one reusable placement, such as a chorus.
+[Group clips into a sequence](studio.md#group-clips-into-a-sequence) explains
+them, and the [signal-garden example](../../examples/signal-garden.smps.json)
+uses them.
 
-- `MySong.osmpsd` -- saved, no pending changes
-- `MySong.osmpsd *` -- saved, with unsaved changes
-- `Untitled *` -- new song with unsaved changes
+## Source editor
 
-### Closing Tabs
+The source editor shows the sequence of the selected clip or card. Its header
+gives the sequence name and how many clips use it, for example
+`Linked source · 2 instances`. Edits here change every one of those clips.
 
-All tabs are closable. Click the close button on any tab to remove it from the workspace.
+It has three tabs.
 
-## Tips
+**Notes** is the piano roll. Time runs left to right, numbered in beats, and
+pitch runs up the keyboard on the left.
 
-- Changes to tempo and dividing timing in the **Transport Bar** apply immediately. Adjust them while playing to find the right feel before committing to a value.
-- Use the **[+]** tab to keep multiple arrangements open side-by-side -- for example, a reference import next to your work-in-progress.
-- The **Export WAV** command respects the **Tracker Grid** channel mute state. Solo a single channel before exporting to render isolated parts for mixing in an external DAW.
+- **Double-click** empty space to add a short note.
+- **Click** a note to select it. Its **Tick**, **Length** and **MIDI pitch**
+  appear under the roll; edit them and click **Apply note**, or click
+  **Delete**. MIDI pitch 60 is C4.
+- **Drag** a note to move it in time and pitch, or drag its right edge to
+  change its length.
+- **=** or **+** raises the selected note a semitone and **−** lowers it.
+  Add **Shift** to move an octave. If your keyboard needs Shift to type **+**,
+  use **=** or **Numpad +** for a semitone.
+- **Right-click** a note for **Delete**, **Transpose** and **Copy for agent**.
+  Right-click empty space for **Insert note here**.
+
+For a DAC sequence, this tab is called **DAC hits** and holds a sample grid
+instead. See [DAC samples](06-dac-samples.md).
+
+**Commands** holds timed native driver commands, such as panning, vibrato and
+detune. **LINKED SOURCE SETTINGS** lets you choose the **Source voice**,
+**Volume (0–127)**, **Repeat state**, and the PSG volume and modulation
+envelopes. Click **Apply source** to commit the settings. The inspector's
+**Source controls & commands** button opens this tab.
+[Edit native commands](studio.md#edit-native-commands) explains the command
+form.
+
+**Assets** holds the project's **FM voices**, **Envelopes** and
+**DAC samples**, plus the **Catalogue** for [collecting and reusing instruments](recipes.md#your-own-instrument-catalogue). See
+[FM voices](04-fm-voice-editor.md), [PSG envelopes](05-psg-envelopes.md) and
+[DAC samples](06-dac-samples.md).
+
+The **Screenshot lasso** button in the header copies a region of the piano
+roll, with a text description of its notes, for pasting to an agent.
+
+## CLIP INSPECTOR
+
+The inspector's first lines show the approximate BPM, the native tempo
+value and the ticks per beat, for example
+`≈ 75.0 BPM · native delay 192` and `12 ticks / beat · 4 beats / bar`.
+
+Select a clip to get at the following controls.
+
+- **HARDWARE LANE**, **START TICK** and **LENGTH IN TICKS**. Type exact
+  values and click **Apply clip changes**.
+- How many times the clip repeats its sequence, such as
+  `5.00 repetitions · 96 ticks / source`.
+- **Duplicate linked clip**, which places another clip of the same sequence
+  straight after this one, and **Delete clip**.
+- **Source controls & commands**, which opens the **Commands** tab.
+
+With a group selected, it shows the group's start and length, **Edit inside**,
+**Ungroup**, **Delete placement** and the group's own name and length.
+
+## Status bar
+
+Look at the left of the status bar for messages such as `Playing`,
+`Playback finished`, `Saved lantern-walk.smps.json` or `Exported …`. A
+refused edit starts `Could not apply:` and says why. The project doesn't
+change when an edit is refused.
+
+## Short screens
+
+When the window is shorter than 800 logical pixels, Studio swaps the stacked
+timeline and source editor for two tabs, **Arrangement** and **Editor**.
+Double-click a clip to switch to its notes. The inspector scrolls on its own.
+
+## Other windows
+
+- **Imported S3&K songs** open with three tabs. **Arrangement** shows what
+  the bank plays. You can inspect **Voices & assets** or edit the bytes
+  in **Native bank**. **Save editable copy…** turns the song into
+  an ordinary arrangement you can edit with clips and notes.
+- **Reconstructions** open in their own window with the **Roles**, **Notes**,
+  **Review** and **Export** workspaces. See
+  [Inspect and edit a reconstruction](studio.md#inspect-and-edit-a-reconstruction).
+- **Import Suno folder…** opens a checking window before any reconstruction
+  starts.
+
+## Keyboard and mouse
+
+Use **Cmd** in place of **Ctrl** on macOS. Shortcuts other than **Ctrl+S**
+don't act while you're typing in a text box.
+
+| Keys | Action |
+| --- | --- |
+| **Space** | Play or stop on the timeline, audition the selected result in the catalogue |
+| **Ctrl+S** | Save |
+| **Ctrl+Z** | Undo |
+| **Ctrl+Shift+Z** or **Ctrl+Y** | Redo |
+| **Delete** or **Backspace** | Delete the selected clip, note, hit or command, depending on which editor has focus |
+| **=**, **+** or **Numpad +** | Raise the selected note a semitone (piano roll focused) |
+| **−** or **Numpad −** | Lower the selected note a semitone |
+| **Shift** with the keys above | Move the note an octave |
+| **Ctrl+G** | Group the selected clips |
+| **Ctrl+Shift+G** | Ungroup the selected group |
+| **Esc** | Leave the group you're editing |
+| **N** | Add a review note |
+| **R** | Switch A/B between the render and a reference WAV |
+| **Ctrl+C** | Copy the selected notes for an agent (piano roll focused) |
+| **Ctrl+Shift+L** | Turn on the screenshot lasso (piano roll focused) |
+
+| Mouse | Action |
+| --- | --- |
+| Click the ruler | Move the playhead |
+| Shift-drag the ruler | Set a loop |
+| Drag a sequence card onto a lane | Place a clip |
+| Drag a clip, or its right edge | Move it, or repeat and trim it |
+| Double-click a clip | Open its notes |
+| Double-click empty piano roll | Add a note |
+| Drag a note, or its right edge | Move it, or change its length |
+| Ctrl-click or Shift-click | Add clips or notes to the selection |
+| Right-click | Open the menu for what's under the pointer |

@@ -1,6 +1,6 @@
 # OpenSMPS-Deck Timeline Studio
 
-A new JavaFX editor over a shared JSON project, separate from the legacy tracker.
+The JavaFX editor for [OpenSMPS-Deck](../README.md). The [quick start](../docs/user-guide/01-quick-start.md) walks through the first edit.
 Clips, linked sequences, a piano roll and external file refresh use the same
 source the headless CLI reads. Playback uses OpenSMPS, OpenGGF’s implementation
 of the SMPS driver, and the same pinned chip core as the CLI.
@@ -28,8 +28,8 @@ the frame limit stored in the bank source. See the
 
 **Import S3&K…** lists the music catalogue from a verified local locked-on
 cartridge image and saves the selected song as a new native project.
-The imported project opens on a read-only arrangement in a separate watched
-window. Select a clip to inspect the sequencer's note or DAC events, or use
+The imported project opens on a read-only arrangement. If you already have
+a project open, it gets its own window. Select a clip to inspect the sequencer's note or DAC events, or use
 **Edit in Native bank** to change the source. **Save editable copy…** opens
 a separate arrangement project with editable notes, clips and DAC hits
 reconstructed from the preview.
@@ -37,18 +37,19 @@ reconstructed from the preview.
 
 ## Run
 
-Build with JDK 25 and Maven, on a desktop with JavaFX-supported native libraries:
+Build with JDK 25 and Maven, on a desktop with JavaFX-supported native libraries.
 
 ```sh
 mvn -B -pl studio -am package
-java -jar studio/target/opensmpsdeck-studio-0.1.0-SNAPSHOT.jar examples/lantern-walk.smps.json
+java -jar studio/target/opensmpsdeck-studio-0.1.0-SNAPSHOT.jar
 ```
 
-The JAR bundles JavaFX native libraries for the platform on which Maven resolves
-them; it is not a cross-platform installer. A Linux desktop needs GTK/X11 as
-usual. Without an argument the app creates/opens an original demo at
-`~/.local/share/opensmpsdeck/studio-demo.smps.json`, never overwriting an existing
-file. You can supply any valid project path instead.
+The JAR includes the JavaFX libraries for the build platform. A Linux
+desktop needs GTK and X11 or XWayland. Without an argument, **Start**
+offers six bundled songs. Try **Lantern walk → Play**. Studio makes
+your own copy in `~/.local/share/opensmpsdeck/examples/`. Recent projects
+include the old `studio-demo.smps.json` if you saved a tune there.
+You can still pass a project path on the command line to open it directly.
 
 Studio uses JavaFX's native display scale for controls, canvas drawing, pointer
 picking and dialogs. On Linux it bridges GTK/Xft DPI into JavaFX at startup when
@@ -126,8 +127,9 @@ desktop login. The native folder chooser capture also uses Python 3, X11/XTest,
 and FFmpeg with `x11grab`. JavaFX needs GTK and its usual Linux dependencies.
 
 ```sh
-mkdir -p "$HOME/scratch/agent-tmp/runtime"
-scratch=$(mktemp -d "$HOME/scratch/agent-tmp/runtime/task-XXXXXXXX")
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/opensmpsdeck"
+mkdir -p "$cache"
+scratch=$(mktemp -d "$cache/captures-XXXXXXXX")
 mvn -B -pl studio -am package -Djava.io.tmpdir="$scratch"
 tools/capture_studio.sh --output "$scratch/captures"
 ```

@@ -37,8 +37,7 @@ Run these subcommands with the packaged headless JAR. Use the
 
 Assembly carries forward saved references and notes. Studio watches atomic
 replacements. A clean session adopts a new revision and updates the markers
-and open list. Unsaved edits remain in memory if disk changes. **Reload file
-+ keep local recovery** writes a sibling copy and then adopts disk. For an
+and open list. Unsaved edits remain in memory if disk changes. **Reload with recovery** writes a sibling copy and then adopts disk. For an
 Analysis draft conflict, use **Resolve conflict…** to reconcile with the
 latest journal. Revision checks protect both files from stale writes.
 
