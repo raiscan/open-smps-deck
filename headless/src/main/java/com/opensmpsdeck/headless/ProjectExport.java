@@ -5,6 +5,8 @@ import com.opensmpsdeck.project.ProjectCompiler;
 import com.opensmpsdeck.project.ProjectFiles;
 import com.opensmpsdeck.project.StudioProject;
 import com.opensmpsdeck.project.TargetGame;
+import com.opensmpsdeck.headless.rom.RomExport;
+import com.opensmpsdeck.headless.rompatch.OpenSmpsJukebox;
 import java.nio.file.FileAlreadyExistsException;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,7 +24,8 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
 public final class ProjectExport {
     public enum Format {
-        WAV("wav"), MP3("mp3"), VGM("vgm"), SMPS("bin"), PACKAGE("smps.zip"), PORTABLE("smps.zip"), MOD("jar"), DISASM("zip");
+        WAV("wav"), MP3("mp3"), VGM("vgm"), SMPS("bin"), PACKAGE("smps.zip"), PORTABLE("smps.zip"),
+        MOD("jar"), DISASM("zip"), JUKEBOX("gen");
 
         private final String extension;
 
@@ -49,6 +52,8 @@ public final class ProjectExport {
         }
 
         public Options {
+            if (format == Format.JUKEBOX && portable != null && !portable.roms().isEmpty())
+                throw new IllegalArgumentException("Jukebox format uses OpenSMPS. Use rom-jukebox for a supplied ROM.");
             if (!format.audio() && (start != null || end != null || fade != null || stems || zip))
                 throw new IllegalArgumentException("Span, fade and stems require WAV or MP3");
             java.util.Objects.requireNonNull(loudness);
@@ -132,7 +137,7 @@ public final class ProjectExport {
         var project = source.project();
         output = output.toAbsolutePath().normalize();
         if (Files.exists(output, NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
-        if (options.format == Format.PACKAGE || options.format == Format.PORTABLE
+        if (options.format == Format.JUKEBOX || options.format == Format.PACKAGE || options.format == Format.PORTABLE
                 || options.format == Format.MOD || options.format == Format.DISASM) {
             return preparePackage(project, options).write(output, progress);
         }
@@ -236,6 +241,13 @@ public final class ProjectExport {
     }
 
     public static PreparedPackage preparePackage(StudioProject project, Options options) throws IOException {
+        if (options.format == Format.JUKEBOX) {
+            var song = RomPatchInput.jukeboxSong(project);
+            var input = new OpenSmpsJukebox.Song(song.title(), song.song().compiled(), song.warnings());
+            var image = OpenSmpsJukebox.build(List.of(input), false, 0);
+            return new PreparedPackage(image.warningCodes(), List.of(),
+                    output -> RomExport.writeImage(image.bytes(), output, null, false));
+        }
         if (options.format == Format.DISASM) {
             var settings = options.disasm == null ? new DisasmSettings(List.of(), false, List.of()) : options.disasm;
             var kit = DisassemblyKit.prepare(project, project.target().id(), settings.roms(),
@@ -479,7 +491,7 @@ public final class ProjectExport {
                 default -> throw new IllegalArgumentException("Unknown option " + option);
             }
         }
-        if (formatName == null) throw new IllegalArgumentException("Choose --format wav|mp3|vgm|smps|package|portable|mod|disasm");
+        if (formatName == null) throw new IllegalArgumentException("Choose --format wav|mp3|vgm|smps|package|portable|mod|disasm|jukebox");
         if (formatName.equalsIgnoreCase("disasm")) {
             if (flags.hasPackageOptions() || start != null || end != null || fade != null || loops != null || stems || zip || seen.contains("--loudness") || json)
                 throw new IllegalArgumentException("Disassembly export accepts --rom, --dpcm-closed and --replace-dac");
@@ -510,13 +522,13 @@ public final class ProjectExport {
             preparePortable(format, settings, payload).write(output, (done, total, message) -> {});
             PortablePackages.printWriteWarnings(payload, err);
         } else {
-            var project = format == Format.PACKAGE ? ProjectFiles.loadSource(input)
-                    : PortablePackages.openExportProject(input, flags.roms(),
-                            warning -> ProjectProvenance.printWarnings(List.of(warning), err));
             var settings = new PortableSettings(null, true, null, null, null, List.of(), List.of(),
                     null, false, false, flags.roms());
             var configured = new Options(format, options.start(), options.end(), options.fade(), options.loops(),
                     options.stems(), options.zip(), settings, null, loudness);
+            var project = format == Format.PACKAGE ? ProjectFiles.loadSource(input)
+                    : PortablePackages.openExportProject(input, flags.roms(),
+                            warning -> ProjectProvenance.printWarnings(List.of(warning), err));
             var warnings = write(new Source(project, work), output, configured, (done, total, message) -> {}, reports);
             ProjectProvenance.printWarnings(warnings, err);
         }

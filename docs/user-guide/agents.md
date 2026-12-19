@@ -349,11 +349,15 @@ path. The optional fields include `driver` (`s1`, `s2` or `s3k`), `slot`,
 `warnings` before handing off a patch.
 [CLI and MCP options](../../headless/README.md#test-an-arrangement-in-game)
 
-To check several S3K songs on hardware, `rom_jukebox` builds a personal-use
-ROM that boots to a list of them. Pass absolute `projects` (in list order) and
-`out`. Optional fields are `rom`, `slot`, `autoplay` (song number, or `0`
-for none), `loop`, and `force`. The `report` lists each song's bank and any
-DAC or envelope approximations.
+For a single-song OpenSMPS cartridge use `project_export` with
+`format: "jukebox"`. For a menu of songs or a choice of driver, give
+`rom_jukebox` absolute `projects` (menu order)
+and `out` paths. The default `opensmps` driver needs no game ROM. Use
+`driver: "s3k"` for the original player in a configured locked-on ROM.
+Supplying `rom` or `slot` also selects S3K and makes the build personal
+use only. Leave these fields out for OpenSMPS. Set `autoplay` to the song
+number or `0` to wait at the menu. The other options are `loop` and `force`.
+Check the reported driver, bank usage and warnings before sharing a build.
 [Jukebox options](../../headless/README.md#build-a-jukebox-rom)
 
 See the [agent skill](../../skills/opensmpsdeck/SKILL.md) for CLI and Studio

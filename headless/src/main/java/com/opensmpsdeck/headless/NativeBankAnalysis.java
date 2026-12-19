@@ -42,7 +42,7 @@ public final class NativeBankAnalysis {
 
     // Native track RAM provides two return addresses. Loop index 2 aliases a
     // voice pointer byte unused by music, as in IceCap Act 2 and S&K Credits.
-    private record State(int pc, boolean savedDuration,
+    private record State(int pc, boolean savedDuration, int transpose, int pendingFlags,
                          List<Integer> returns, int loop0, int loop1, int loop2) {}
 
     private final byte[] bank;
@@ -52,6 +52,7 @@ public final class NativeBankAnalysis {
     private final int globalVoiceCount;
     private final boolean allowPreviousMusicRestore;
     private final boolean discoverLocalVoices;
+    private final boolean openSmps;
     private final Map<Integer, List<Integer>> psgEnvelopes;
     private final Map<Integer, List<Integer>> modulationEnvelopes;
     private final Set<Integer> checkedPsgEnvelopes = new HashSet<>();
@@ -68,7 +69,9 @@ public final class NativeBankAnalysis {
     private boolean restoresPreviousMusic;
     private boolean setsOtherAdmissionState;
 
-    private NativeBankAnalysis(CompiledProject project, boolean allowPreviousMusicRestore, boolean discoverLocalVoices) {
+    private enum Mode { PLAY, EDIT, DISCOVER_VOICES, OPENSMPS }
+
+    private NativeBankAnalysis(CompiledProject project, Mode mode) {
         NativeProgram program = project.nativeProgram();
         if (program == null) throw new IllegalArgumentException("native bank is required");
         bank = program.bank();
@@ -76,8 +79,9 @@ public final class NativeBankAnalysis {
         header = program.headerOffset();
         localVoiceCount = program.localVoiceCount();
         globalVoiceCount = project.globalVoices().size();
-        this.allowPreviousMusicRestore = allowPreviousMusicRestore;
-        this.discoverLocalVoices = discoverLocalVoices;
+        allowPreviousMusicRestore = mode == Mode.EDIT || mode == Mode.DISCOVER_VOICES;
+        discoverLocalVoices = mode == Mode.DISCOVER_VOICES;
+        openSmps = mode == Mode.OPENSMPS;
         validateResources(project, program);
         psgEnvelopes = project.psgEnvelopes();
         modulationEnvelopes = project.modulationEnvelopes();
@@ -96,11 +100,16 @@ public final class NativeBankAnalysis {
     }
 
     static Analysis inspect(CompiledProject project, boolean allowPreviousMusicRestore) {
-        return new NativeBankAnalysis(project, allowPreviousMusicRestore, false).inspect();
+        return new NativeBankAnalysis(project, allowPreviousMusicRestore ? Mode.EDIT : Mode.PLAY).inspect();
+    }
+
+    /** Check the intersection of Deck's preview and the independent Z80 music player. */
+    public static Analysis inspectForOpenSmps(CompiledProject project) {
+        return new NativeBankAnalysis(project, Mode.OPENSMPS).inspect();
     }
 
     static int discoverLocalVoiceCount(CompiledProject project) {
-        return new NativeBankAnalysis(project, true, true).inspect().localVoiceCount();
+        return new NativeBankAnalysis(project, Mode.DISCOVER_VOICES).inspect().localVoiceCount();
     }
 
     private static void validateResources(CompiledProject project, NativeProgram program) {
@@ -136,6 +145,7 @@ public final class NativeBankAnalysis {
     private Analysis inspect() {
         requireBytes(header, 6);
         int fm = read(header + 2), psg = read(header + 3);
+        if (openSmps && fm > 6) throw invalid(header + 2, "OpenSMPS supports DAC and up to five FM channels");
         if (fm == 7 && psg == 0) {
             throw invalid(header + 2, "seventh FM header entry requires a PSG entry to replace the inactive slot");
         }
@@ -162,7 +172,7 @@ public final class NativeBankAnalysis {
         int entry = header + 6;
         for (int index = 0; index < Math.min(fm, 6); index++, entry += 4) {
             relocations.add(entry);
-            walk(address(word(entry), entry), index == 0 ? Track.DAC : Track.FM);
+            walk(entry, index == 0 ? Track.DAC : Track.FM, index);
         }
         // In the retail layout PSG1 initialization overwrites the hypothetical
         // seventh FM track. Its header bytes are preserved as metadata.
@@ -172,7 +182,7 @@ public final class NativeBankAnalysis {
             requireEnvelope(modulation, entry + 4, Envelope.MODULATION);
             requireEnvelope(read(entry + 5), entry + 5, Envelope.PSG_VOLUME);
             relocations.add(entry);
-            walk(address(word(entry), entry), Track.PSG);
+            walk(entry, Track.PSG, index + 1);
         }
         for (int target : branchTargets) requireExecutable(target);
         if (restoresPreviousMusic && setsOtherAdmissionState) {
@@ -184,7 +194,9 @@ public final class NativeBankAnalysis {
                 fm <= 6 && Arrays.stream(owners).noneMatch(owner -> owner == -1));
     }
 
-    private void walk(int pc, Track track) {
+    private void walk(int entry, Track track, int channel) {
+        int pc = address(word(entry), entry);
+        var player = openSmps ? new OpenSmpsTrack(entry, track, channel) : null;
         Map<State, Integer> visited = new HashMap<>();
         List<Integer> returns = new ArrayList<>(2);
         int[] loops = new int[3];
@@ -192,7 +204,10 @@ public final class NativeBankAnalysis {
         int immediate = 0;
         boolean savedDuration = false;
         while (true) {
-            State state = new State(pc, savedDuration, List.copyOf(returns), loops[0], loops[1], loops[2]);
+            // A shared phrase can play in several octaves. The jump back into a
+            // loop also counts towards the next note's command budget.
+            State state = new State(pc, savedDuration, player == null ? 0 : player.transpose,
+                    player == null ? 0 : immediate, List.copyOf(returns), loops[0], loops[1], loops[2]);
             Integer previousYield = visited.putIfAbsent(state, yields);
             if (previousYield != null) {
                 if (previousYield == yields) throw invalid(pc, "control flow repeats without advancing time");
@@ -202,6 +217,7 @@ public final class NativeBankAnalysis {
             if (++immediate > MAX_IMMEDIATE_COMMANDS) throw invalid(pc, "too many instructions without advancing time");
             requireExecutable(pc);
             int command = read(pc);
+            if (player != null) player.check(pc, command, immediate);
             if (command < 0xE0) {
                 if (command < 0x80) {
                     if (!savedDuration) throw invalid(pc, "duration-only event has no previous note or rest");
@@ -262,6 +278,45 @@ public final class NativeBankAnalysis {
                     pc = returns.removeLast();
                 }
                 default -> pc += command(pc, command, track);
+            }
+        }
+    }
+
+    /** Extra constraints of the standalone packer. Normal native preview is unchanged. */
+    private final class OpenSmpsTrack {
+        private final Track track;
+        private final int channel;
+        private boolean voiced;
+        private int transpose;
+
+        OpenSmpsTrack(int entry, Track track, int channel) {
+            this.track = track;
+            this.channel = channel;
+            transpose = bank[entry + 2];
+        }
+
+        void check(int pc, int command, int immediate) {
+            if (command < 0xE0) {
+                if (command <= 0x80 || track == Track.DAC) return;
+                if (track == Track.FM && !voiced) throw invalid(pc, "FM note before a voice selection");
+                int pitch = command - 0x81 + transpose;
+                if (pitch < 0 || pitch >= (track == Track.FM ? 96 : 84))
+                    throw invalid(pc, "pitch outside the OpenSMPS range on " + track + channel);
+                return;
+            }
+            if (immediate > 48)
+                throw invalid(pc, "OpenSMPS allows at most 48 commands before a timed event");
+            if (command == 0xE2 || (track == Track.PSG && (command == 0xEF || command == 0xE5 || command == 0xE6))
+                    || (track == Track.FM && command == 0xF5))
+                throw invalid(pc, "OpenSMPS does not support " + hex(command) + " on " + track);
+            if (command == 0xEF) voiced = true;
+            if (command == 0xF3 || command == 0xED || command == 0xFB) {
+                requireBytes(pc, 2);
+                int operand = read(pc + 1);
+                if (command == 0xF3 && (channel != 3 || (operand != 0 && (operand < 0xE0 || operand > 0xE7))))
+                    throw invalid(pc, "OpenSMPS noise requires PSG3 and mode 00 or E0..E7");
+                if (command == 0xED) transpose = (byte) (operand - 0x40);
+                if (command == 0xFB) transpose = (byte) (transpose + operand);
             }
         }
     }
@@ -340,7 +395,8 @@ public final class NativeBankAnalysis {
                     case 0x05 -> trackCommand(pc, track, Track.FM, 6, "SSG-EG");
                     case 0x06 -> {
                         int size = trackCommand(pc, track, Track.FM, 4, "FM volume envelope");
-                        if ((read(pc + 3) & 0x0F) != 0) requireEnvelope(read(pc + 2), pc, Envelope.PSG_VOLUME);
+                        if (openSmps || (read(pc + 3) & 0x0F) != 0)
+                            requireEnvelope(read(pc + 2), pc, Envelope.PSG_VOLUME);
                         yield size;
                     }
                     default -> throw invalid(pc, "unsupported native meta command FF " + hex(subcommand));

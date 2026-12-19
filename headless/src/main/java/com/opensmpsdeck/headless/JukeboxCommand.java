@@ -2,8 +2,6 @@ package com.opensmpsdeck.headless;
 
 import com.google.gson.GsonBuilder;
 import com.opensmpsdeck.headless.rom.RomLibrary;
-import com.opensmpsdeck.headless.rompatch.RomPatch;
-import com.opensmpsdeck.headless.rompatch.S3kJukebox;
 
 import java.io.IOException;
 import java.io.PrintStream;
@@ -11,16 +9,17 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 
-/** Builds a standalone S3K jukebox ROM that boots to a list of songs. */
+/** Build a single cartridge with a selectable music driver and song list. */
 final class JukeboxCommand {
-    static final String USAGE = "rom-jukebox OUT.gen PROJECT... [--rom PATH] [--slot ID] [--autoplay N|none] [--loop] [--force]";
+    static final String USAGE = "rom-jukebox OUT.gen PROJECT... [--driver opensmps|s3k] [--rom PATH] [--slot ID] [--autoplay N|none] [--loop] [--force]";
 
     private JukeboxCommand() {}
 
     static void run(String[] args, PrintStream out, PrintStream err) throws IOException {
         if (args.length < 3 || args[1].startsWith("--")) throw new IllegalArgumentException("Expected " + USAGE);
         Path output = Path.of(args[1]), rom = null;
-        int slot = RomPatch.DEFAULT_SLOT;
+        Integer slot = null;
+        String driver = null;
         Integer autoplay = 0;
         var flags = new HashSet<String>();
         var sources = new ArrayList<Path>();
@@ -32,6 +31,7 @@ final class JukeboxCommand {
             }
             if (!flags.add(arg)) throw new IllegalArgumentException("Duplicate option " + arg);
             switch (arg) {
+                case "--driver" -> driver = value(args, ++i, arg);
                 case "--rom" -> rom = Path.of(value(args, ++i, arg));
                 case "--slot" -> slot = RomPatchCommand.slot(value(args, ++i, arg));
                 case "--autoplay" -> autoplay = autoplay(value(args, ++i, arg));
@@ -41,7 +41,7 @@ final class JukeboxCommand {
         }
         if (sources.isEmpty()) throw new IllegalArgumentException("Expected at least one project or package. " + USAGE);
         var report = Jukebox.export(RomLibrary.userLibrary(), sources, rom, output,
-                new S3kJukebox.Options(slot, flags.contains("--loop"), autoplay), flags.contains("--force"));
+                new Jukebox.Options(driver, slot, flags.contains("--loop"), autoplay), flags.contains("--force"));
         report.getAsJsonArray("warnings").forEach(warning -> err.println(warning.getAsString()));
         out.println(new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(report));
     }

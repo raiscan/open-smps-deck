@@ -304,6 +304,16 @@ for stem in stems:
         inspected = rpc.call("package_inspect", package=portable["output"])
         assert inspected["schemaVersion"] == 4 and inspected["package"]["id"] == "smoke"
         assert inspected["source"] is None
+        image = root / "standalone.gen"
+        jukebox = rpc.call("rom_jukebox", projects=[portable["output"]], out=image, autoplay=0)
+        assert jukebox["driver"] == "opensmps" and len(jukebox["songs"]) == 1, jukebox
+        assert jukebox["warnings"] and "derived" in jukebox["warnings"][0], jukebox
+        assert image.read_bytes()[0x10000:0x1000a] == b"OSDJ\x00\x03\x00\x01\xff\xff"
+        single = rpc.call("project_export", workDir=work, output="song.gen", format="jukebox")
+        assert single["format"] == "jukebox" and "ROM_DERIVED_DATA" in single["warnings"], single
+        assert Path(single["output"]).read_bytes()[0x10000:0x1000a] == b"OSDJ\x00\x03\x00\x01\x00\x00"
+        rpc.call("rom_jukebox", projects=[portable["output"]], out=image,
+                 driver="opensmps", slot=37, error="no ROM or music slot")
         kit = rpc.call("project_export", project=work / "portable.smps.zip", output="disasm-kit",
                        format="disasm", dpcmClosed=True)
         assert kit["format"] == "disasm" and "DPCM_CLOSED" in kit["warnings"]

@@ -131,6 +131,19 @@ class ReconstructionEditsTest {
                 var options = new ProjectExport.Options(format, null, null, null, null, false, false, portable);
                 var fromSession = dir.resolve("live." + format.extension());
                 var fromRun = dir.resolve("full." + format.extension());
+                if (format == ProjectExport.Format.JUKEBOX && !target.s3kRules()) {
+                    // The Z80 expects Type 2 music. Both routes must refuse S1 and S2
+                    // before either can leave an unplayable cartridge on disk.
+                    var liveError = assertThrows(IllegalArgumentException.class, () ->
+                            ProjectExport.write(export, fromSession, options, (a, b, c) -> {}));
+                    var fullError = assertThrows(IllegalArgumentException.class, () ->
+                            ProjectExport.write(canonical, fromRun, options, (a, b, c) -> {}));
+                    assertTrue(liveError.getMessage().contains("targets " + target.id()), liveError::getMessage);
+                    assertEquals(liveError.getMessage(), fullError.getMessage());
+                    assertFalse(Files.exists(fromSession));
+                    assertFalse(Files.exists(fromRun));
+                    continue;
+                }
                 ProjectExport.write(export, fromSession, options, (a, b, c) -> {});
                 ProjectExport.write(canonical, fromRun, options, (a, b, c) -> {});
                 assertEquals(-1L, Files.mismatch(fromSession, fromRun), target + " " + format);

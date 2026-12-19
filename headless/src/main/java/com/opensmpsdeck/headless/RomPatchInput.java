@@ -90,7 +90,7 @@ record RomPatchInput(RomGame game, Song song) {
     }
 
     /** An S3K song with the title the jukebox shows for it. */
-    record S3kSong(String title, S3kRomTarget.Song song) {}
+    record S3kSong(String title, S3kRomTarget.Song song, List<String> warnings) {}
 
     static RomPatchInput load(Path path, RomGame driver) throws IOException {
         if (!isPackage(path)) return compile(readProjectFile(path), driver);
@@ -107,20 +107,32 @@ record RomPatchInput(RomGame game, Song song) {
         }
     }
 
-    /** Loads a project or legacy package for the S3K driver, as Test in game does. */
+    /** Compile the current Studio snapshot, including any edits since the last save. */
+    static S3kSong jukeboxSong(StudioProject project) {
+        var game = TestInGame.game(project);
+        if (game != RomGame.S3K)
+            throw new IllegalArgumentException(project.name() + " targets " + game.id() + ". The jukebox plays S3K songs.");
+        return new S3kSong(project.name(), compileS3k(project), ProjectProvenance.detect(project).warnings());
+    }
+
+    /** Loads a project, legacy package or embedded portable package for the jukebox. */
     static S3kSong loadS3k(Path path) throws IOException {
-        if (!isPackage(path)) {
-            var project = readProjectFile(path);
-            var game = TestInGame.game(project);
-            if (game != RomGame.S3K)
-                throw new IllegalArgumentException(path.getFileName() + " targets " + game.id() + ". The jukebox plays S3K songs.");
-            return new S3kSong(project.name(), compileS3k(project));
-        }
+        if (!isPackage(path)) return jukeboxSong(readProjectFile(path));
         try (var zip = new ZipFile(path.toFile())) {
             var manifest = packageManifest(zip);
             var game = checkDriver(manifest);
             if (game != RomGame.S3K)
                 throw new IllegalArgumentException(path.getFileName() + " is a " + game.id() + " package. The jukebox plays S3K songs.");
+            if (manifest.has("profile") && "portable".equals(manifest.get("profile").getAsString())) {
+                var pkg = PortablePackageReader.read(path);
+                var portable = pkg.manifest();
+                if (portable.requires().stockAssets() || !"embedded".equals(portable.bank().form()))
+                    throw new IllegalArgumentException("Jukebox export needs a self-contained song. "
+                            + "Materialise the package with its stock assets first.");
+                var compiled = PortablePackageReader.assemble(pkg, List.of());
+                return new S3kSong(portable.packageInfo().name(),
+                        new S3kRomTarget.Song(compiled, portable.bank().relocations()), portable.provenance().warnings());
+            }
             return legacyS3k(zip, manifest);
         } catch (JsonParseException | IllegalStateException | NullPointerException | ClassCastException
                  | ArithmeticException malformed) {
@@ -168,7 +180,15 @@ record RomPatchInput(RomGame game, Song song) {
         var compiled = new CompiledProject(track, project.envelopes(), project.samples(),
                 nativeProgram == null ? null : nativeProgram.withBank(track),
                 nativeProgram == null ? List.of() : project.voices());
-        return new S3kSong(project.name(), new S3kRomTarget.Song(compiled, relocations));
+        var warnings = new java.util.TreeSet<>(ProjectProvenance.detect(project).warnings());
+        if (manifest.has("provenance") && manifest.get("provenance").isJsonObject()) {
+            var provenance = manifest.getAsJsonObject("provenance");
+            if (provenance.has("containsRomDerivedData") && provenance.get("containsRomDerivedData").getAsBoolean())
+                warnings.add("ROM_DERIVED_DATA");
+            if (provenance.has("containsRetailSongData") && provenance.get("containsRetailSongData").getAsBoolean())
+                warnings.add("RETAIL_SONG_DATA");
+        }
+        return new S3kSong(project.name(), new S3kRomTarget.Song(compiled, relocations), List.copyOf(warnings));
     }
 
     private static RomPatchInput loadClassic(RomGame game, PortablePackageReader.Package pkg) {

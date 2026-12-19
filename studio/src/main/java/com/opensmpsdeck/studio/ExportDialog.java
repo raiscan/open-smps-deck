@@ -90,6 +90,7 @@ final class ExportDialog {
         if (redacted) formats.getItems().setAll(Format.PORTABLE, Format.MOD, Format.DISASM);
         else formats.getItems().setAll(Format.WAV, Format.MP3, Format.VGM, Format.SMPS, Format.PACKAGE,
                 Format.PORTABLE, Format.MOD, Format.DISASM);
+        if (!redacted && target.s3kRules()) formats.getItems().add(3, Format.JUKEBOX);
         // Mods and disassembly kits patch a retail game. Other targets export portable packages.
         if (!target.retail()) formats.getItems().removeAll(Format.MOD, Format.DISASM);
         formats.getSelectionModel().selectFirst();
@@ -100,6 +101,7 @@ final class ExportDialog {
                     case WAV -> "WAV audio";
                     case MP3 -> "MP3 audio";
                     case VGM -> "VGM 1.71";
+                    case JUKEBOX -> "Mega Drive jukebox ROM (.gen)";
                     case SMPS -> "Raw S3K SMPS (.bin)";
                     case PACKAGE -> "SMPS package (.smps.zip)";
                     case PORTABLE -> "Portable SMPS package (.smps.zip)";
@@ -247,6 +249,8 @@ final class ExportDialog {
         settings.disableProperty().bind(roms.isNull());
         var romActions = new HBox(8, settings, alternateRom, resetRom);
         romActions.setAlignment(Pos.CENTER_LEFT);
+        var showGameOptions = formats.valueProperty().isNotEqualTo(Format.JUKEBOX);
+        showWhen(romActions, showGameOptions);
         Runnable refreshRoms = () -> {
             libraryError.set("");
             roms.set(null);
@@ -276,7 +280,6 @@ final class ExportDialog {
 
         var body = new VBox(14, new HBox(14, new Label("Format"), formats), form, note, packageForm, romActions, error);
         if (redacted) body.getChildren().addFirst(new Label("Choose a ROM to resolve this project's stock references."));
-        else body.getChildren().add(new Separator());
         body.setPadding(new Insets(8, 6, 4, 6));
         dialog.getDialogPane().setContent(body);
         formats.valueProperty().addListener((ignored, previous, value) -> {
@@ -320,10 +323,15 @@ final class ExportDialog {
         dialog.setResultConverter(button -> button == export ? result[0] : null);
         var testRequested = new javafx.beans.property.SimpleBooleanProperty();
         var testDriver = new javafx.beans.property.SimpleObjectProperty<>(game);
-        if (!redacted) addTestInGame(body, testDriver, !nativeBank, roms, libraryError, () -> {
-            testRequested.set(true);
-            dialog.close();
-        });
+        if (!redacted) {
+            var testPanel = new VBox(14, new Separator());
+            addTestInGame(testPanel, testDriver, !nativeBank, roms, libraryError, () -> {
+                testRequested.set(true);
+                dialog.close();
+            });
+            showWhen(testPanel, showGameOptions);
+            body.getChildren().add(testPanel);
+        }
         refreshRoms.run();
         var options = dialog.showAndWait();
         if (testRequested.get()) {
@@ -417,6 +425,8 @@ final class ExportDialog {
             case WAV -> "48 kHz stereo PCM via ffmpeg. Span values use the project clock.";
             case MP3 -> "Encoded from the chip render using ffmpeg.";
             case VGM -> "Full song register log for YM2612 and SN76489 VGM players.";
+            case JUKEBOX -> "Play this song in an emulator or on a flash cart. Includes the OpenSMPS Z80 driver "
+                    + "and a scrolling score. No game ROM needed. Check the music and samples before sharing.";
             case SMPS -> "Standalone track for a compatible S3K SMPS driver. Requires an arrangement without external chip assets.";
             case PACKAGE -> "Native S3K bank, bindings, resources and project source for Studio and OpenGGF integration.";
             case PORTABLE -> "Eligible stock assets become references resolved from the player's ROM.";
@@ -449,8 +459,9 @@ final class ExportDialog {
             @Override protected Boolean call() throws Exception {
                 updateMessage("Preparing canonical export source…");
                 var opened = source.call();
-                if (ExportPackageOptions.supports(options.format())) {
-                    updateMessage("Checking package and ROM references…");
+                boolean jukebox = options.format() == Format.JUKEBOX;
+                if (jukebox || ExportPackageOptions.supports(options.format())) {
+                    updateMessage(jukebox ? "Building the jukebox and note display…" : "Checking package and ROM references…");
                     if (registeredRom != null) VerifiedRom.read(game, registeredRom);
                     var prepared = ProjectExport.preparePackage(opened.project(), options);
                     var messages = new ArrayList<String>();
@@ -458,7 +469,8 @@ final class ExportDialog {
                         String detail = ProjectExport.warningMessage(options.format(), warning);
                         messages.add(warning.equals(detail) ? detail : warning + "\n" + detail);
                     }
-                    var roms = options.format() == Format.DISASM ? options.disasm().roms() : options.portable().roms();
+                    var roms = jukebox ? List.<Path>of()
+                            : options.format() == Format.DISASM ? options.disasm().roms() : options.portable().roms();
                     if (!roms.isEmpty()) {
                         if (!prepared.warnings().contains("UNKNOWN_ROM_IMAGE")) messages.add("Known ROM image fingerprint verified.");
                         var matches = prepared.matchedStockAssets();
@@ -470,8 +482,8 @@ final class ExportDialog {
                             if (isCancelled()) return false;
                             var alert = new Alert(Alert.AlertType.CONFIRMATION, "", ButtonType.OK, ButtonType.CANCEL);
                             alert.initOwner(progress.getDialogPane().getScene().getWindow());
-                            alert.setTitle("Package review");
-                            alert.setHeaderText("Export this package?");
+                            alert.setTitle(jukebox ? "Jukebox review" : "Package review");
+                            alert.setHeaderText(jukebox ? "Export this jukebox ROM?" : "Export this package?");
                             setDetails(alert, String.join("\n\n", messages));
                             return alert.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK;
                         });

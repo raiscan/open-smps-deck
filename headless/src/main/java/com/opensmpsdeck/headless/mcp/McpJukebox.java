@@ -3,8 +3,6 @@ package com.opensmpsdeck.headless.mcp;
 import com.google.gson.JsonObject;
 import com.opensmpsdeck.headless.Jukebox;
 import com.opensmpsdeck.headless.rom.RomLibrary;
-import com.opensmpsdeck.headless.rompatch.RomPatch;
-import com.opensmpsdeck.headless.rompatch.S3kJukebox;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -21,7 +19,8 @@ final class McpJukebox {
             throw new IllegalArgumentException("projects must be an array of absolute paths");
         var sources = new ArrayList<Path>();
         for (var element : args.getAsJsonArray("projects")) sources.add(McpPaths.project(element.getAsString()));
-        int slot = args.has("slot") ? integer(args, "slot") : RomPatch.DEFAULT_SLOT;
+        Integer slot = args.has("slot") ? integer(args, "slot") : null;
+        String driver = args.has("driver") ? string(args, "driver") : null;
         Integer autoplay = 0;
         if (args.has("autoplay")) {
             int song = integer(args, "autoplay");
@@ -30,7 +29,7 @@ final class McpJukebox {
         return Jukebox.export(RomLibrary.userLibrary(), sources,
                 args.has("rom") ? McpPaths.absolute(string(args, "rom")) : null,
                 McpPaths.absolute(string(args, "out")),
-                new S3kJukebox.Options(slot, flag(args, "loop"), autoplay), flag(args, "force"));
+                new Jukebox.Options(driver, slot, flag(args, "loop"), autoplay), flag(args, "force"));
     }
 
     private static int integer(JsonObject args, String field) {

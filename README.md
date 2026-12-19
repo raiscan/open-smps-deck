@@ -27,6 +27,10 @@ java -jar studio/target/opensmpsdeck-studio-0.1.0-SNAPSHOT.jar examples/lantern-
   S3&K import and export.
 - [Headless CLI guide](headless/README.md) covers commands and examples for
   reconstruction, validation, compilation and export.
+- [Build a jukebox cartridge](headless/README.md#build-a-jukebox-rom) puts
+  your songs on a Mega Drive ROM with a scrolling score. The included
+  OpenSMPS Z80 player runs without a game ROM. Try **Export… → Mega Drive
+  jukebox ROM (.gen)** in Studio for a single song.
 - [Mega Drive visualiser](tools/visualiser/README.md) renders 1080p and 4K movies
   with isolated channel scopes and a scrolling score or captured screen.
 - [External-agent guide](docs/user-guide/agents.md) covers installing the skill,

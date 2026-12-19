@@ -1,5 +1,8 @@
 # 14. Test in game
 
+Want a cartridge with just your music on it? [Skip to the jukebox](#build-a-jukebox-rom).
+You won't need a game ROM.
+
 Hear your song through the retail Sonic 1, Sonic 2, or Sonic 3 & Knuckles sound driver. Test in
 game replaces the title-screen music in a copy of your clean cartridge image.
 Start the patched image in a Mega Drive / Genesis emulator or on a flash cart
@@ -104,20 +107,31 @@ testing on their own equipment.
 
 ## Build a jukebox ROM
 
-For quick hardware checks of several S3K songs, build a jukebox instead. It
-boots straight to a list of your songs and plays them on the same S&K sound
-driver, with no title screen or level to wait for.
+Open an S3K song in Studio. Choose **Export… → Mega Drive jukebox ROM
+(.gen)**, then **Choose output…**. Pick a new filename and load the
+result in a Mega Drive emulator. The song starts as soon as you turn
+the console on. You'll hear your latest edits even if you haven't saved
+the project yet.
+
+For a menu with several songs, build the [headless JAR](../../headless/README.md)
+and try two of the examples from the repository root.
 
 ```sh
-java -jar "$deck_jar" rom-jukebox songs.jukebox.gen verse.smps.json chorus.smps.zip
+deck_jar=headless/target/opensmpsdeck-headless-0.1.0-SNAPSHOT.jar
+java -jar "$deck_jar" rom-jukebox songs.gen examples/lantern-walk.smps.json \
+  examples/dac-percussion.smps.json --autoplay none
 ```
 
-The first song plays at boot. Up and Down select a song, A, C or Start plays
-it, B stops and Left fades it out the way the game does. A playing song shows its notes scrolling past a playhead,
-each channel with its own icon, plus the time since the song started. In that
-view, Up and Down change song, A replays, Left fades out, Start goes back to
-the list and B stops. Pass
-`--autoplay none` to wait on the list, or `--loop` to loop each song. The
-jukebox uses the locked-on S3K ROM from your library and contains its sound
-driver and sound banks. **Personal use only. Do not redistribute.** See the
-[headless guide](../../headless/README.md#build-a-jukebox-rom) for all options.
+Load `songs.gen` in an emulator or put it on a flash cart. Press A to
+start the first tune and watch the notes scroll past the playhead. Press
+Down to hear the next one. A or C starts it again, Left fades it out,
+B stops and Start returns to the list. Leave off `--autoplay none` to
+start the first song as soon as the console boots.
+
+The default player is OpenSMPS, our Z80 music driver. Your projects need
+to include the sounds they use. Check the music and samples before you
+share a build. If you'd like to hear the same songs on the original S&K
+driver, add `--driver s3k` to use the locked-on ROM in your library.
+That build contains game data and is for personal use only. See the
+[headless guide](../../headless/README.md#build-a-jukebox-rom) for the
+driver options, sample limits and loops.

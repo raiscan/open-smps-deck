@@ -1,18 +1,20 @@
 # S3K jukebox ROM
 
-`rom-jukebox` builds a standalone 4 MiB image that boots to a song list and
+`rom-jukebox --driver s3k` builds a 4 MiB image that boots to a song list and
 plays songs on the retail S&K Z80 driver. It exists for fast hardware tests,
 and it plays the same driver code and tables as the [in-game patch](s3k-rom-patch.md).
 
 The image contains the player's retail driver and sound banks. **Personal use
-only. Do not redistribute.**
+only. Do not redistribute.** Supplying `--rom` or `--slot` selects this mode
+too. Without those options the [OpenSMPS player](opensmps-jukebox.md) is
+the default, even when there's a game ROM in the library.
 
 ## Sources
 
 - **Front end.** Original 68k code in
   [raiscan/OpenSMPS-Jukebox](https://github.com/raiscan/OpenSMPS-Jukebox),
   built with `lua buildJukebox.lua`. It contains no retail code or data.
-  OpenSMPSDeck ships the built binary as a resource and checks it against
+  OpenSMPS-Deck ships the built binary as a resource and checks it against
   the SHA-256 in [`upstream/s3k-jukebox.lock.json`](../../upstream/s3k-jukebox.lock.json).
 - **Retail data.** The verified locked-on ROM supplies the decompressed driver
   image (`S3kRevision.driverRam`, the bytes `SndDrvInit` loads) and the
