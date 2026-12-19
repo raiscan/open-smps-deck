@@ -1,54 +1,97 @@
-# PSG Envelopes
+# PSG and modulation envelopes
 
-The PSG envelope editor shapes the volume curve for the three PSG tone channels and the noise channel.
+Open **Start → Lantern walk** and solo **PSG1**. The first thing you’ll
+hear is about four seconds of silence. The second is three little beeps.
 
-## Overview
+Now try the same thing in **Start → Voices and envelopes**. Same notes,
+same sound chip. What’s changed is how long each note spends at its
+loudest.
 
-The SN76489 PSG chip produces square-wave tones and noise. Unlike FM voices, which have complex multi-operator synthesis, PSG channels have no built-in amplitude control -- the envelope is the only way to shape how the sound evolves over time. Open the PSG envelope editor from the **Instrument Panel** by selecting an envelope and clicking **Edit**, or double-clicking the entry directly.
+## Changing the three beeps
 
-## What PSG Sounds Like
+1. Stay in **Voices and envelopes**. Click **Voices & assets → Envelopes**
+   and select *Firefly pluck*. You can also select *Fireflies* on PSG1
+   and use **Commands → Linked source settings → Edit PSG envelope**.
+2. Have a look at **Native bytes (hex)**. You should see
+   `00 00 01 02 03 05 07 0A 0F 83`.
+3. Change the bytes to `00 01 02 04 04 81`. Click **Apply envelope** and
+   play the phrase again. You should hear more of the end of each note.
+4. Try `00 00 02 04 06 04 02 80`. Apply it again. This time the volume
+   drops, comes back up and goes round again for as long as the note lasts.
+5. Undo the two changes with **Ctrl+Z** or **Cmd+Z**. The envelope’s
+   shared, so they’ve affected every *Fireflies* clip in the song.
 
-PSG channels produce simple buzzy square waves. They work well for percussion imitations (hi-hats, snare-like bursts), fast arpeggios, and sound effects. The envelope controls only volume over time -- pitch is determined entirely by note entry in the tracker grid. Think of the envelope as a volume stamp applied from the moment a note triggers.
+## What do the numbers mean?
 
-## Editing Envelopes
+A **PSG volume envelope** tells the driver how much to turn a note down
+as it plays. The numbers are hexadecimal. `00` leaves the sequence volume
+alone, `01` takes one step off and `0F` is silent. You can reach silence
+a lot sooner if the sequence is already quiet.
 
-The editor displays the envelope as a vertical bar graph. Each bar represents one step, and the bar height indicates volume level.
+The driver reads a level each frame, about 60 times a second in the
+NTSC player. Four levels go by in about 67 milliseconds. If the whole
+thing’s over before you’ve heard it, write each level twice. The ticks
+in the piano roll follow the song tempo and can be considerably longer.
 
-- **Volume `0`** is the loudest (tallest bar).
-- **Volume `7`** is the quietest (shortest bar).
-- Each step plays for one driver frame at the current tempo.
+| Byte | On the PSG |
+| --- | --- |
+| `80` | Go back to the first byte and carry on. |
+| `81` | Stay at the last level written. |
+| `83` | Silence the channel and stop the envelope. |
 
-Click on a bar to set its volume, or click and drag across multiple bars to draw a volume curve in one motion. The Y axis maps directly to volume: click near the top for quiet values, near the bottom for loud values. Step indices are labeled in hex below each bar.
+For example, try `00 02 05 09 0F 83` with a noise hit for a very short
+hi-hat. For a note that swells up slowly, start quietly with
+`0C 0A 08 06 04 02 01 00 81`.
 
-Horizontal grid lines mark the eight volume levels (`0`--`7`) with numeric labels on the right edge of the canvas.
+## Changing the pitch instead
 
-## Managing Steps
+Take the solo off PSG1 and solo **FM1**. The second phrase, *Lantern / B*,
+starts at bar 3, about 6.4 seconds in. Pick **Shimmer lift** in
+**Envelopes**. This is a **modulation envelope**. It works on FM and PSG.
 
-Use the buttons below the bar graph to add or remove steps:
+The bytes `00 01 02 03 02 01 00 80` nudge the FM pitch up and back to
+the original note, then repeat. Try `00 03 06 09 06 03 00 80` to hear
+the movement more clearly. End with `81` in place of `80` to play the
+shape just once. Both `81` and `83` hold the pitch offset in a modulation
+envelope.
 
-| Button | Action |
-|--------|--------|
-| **+Step** | Append a new step at volume `0` (loudest) after the last step |
-| **-Step** | Remove the last step from the envelope |
+These are changes to the number written to the sound chip. They aren’t
+semitones. On FM, adding to the frequency number sharpens the note.
+On PSG, adding to the period flattens it. The same shape can sound
+quite different an octave higher.
 
-The **Steps** label between the buttons displays the current step count. An envelope with zero steps produces no sound -- the envelope ends immediately and the channel goes silent.
+### Going below the starting note
 
-## Name
+*Voices and envelopes* uses the version 3 project format. Its pitch
+offsets run from `00` to `7F`. Open **DAC percussion** for the version 4
+example. Find *Shimmer lift* there and try `00 01 02 01 00 FF FE FF 80`.
+On FM this takes you a little above and a little below the starting note.
 
-The **Name** text field at the top of the dialog sets the envelope's display name. This name appears in the **Instrument Panel** list as `XX: Name`, where `XX` is the hex index. Choose a descriptive name like "Short Decay" or "Hi-Hat" so you can identify envelopes at a glance.
+In S3&K modulation envelopes from version 4 onwards, `85` through `FF`
+are signed negative offsets. `FF` is −1 and `FE` is −2. The five values
+in between `7F` and `85` have special meanings. In addition to the three
+controls above, `82 xx` jumps to byte position `xx`, counting from zero,
+and `84 xx` adds `xx` to the modulation multiplier.
 
-## Preview
+## Using your own envelope
 
-Click **Preview** to hear the envelope applied to a PSG tone at middle C for approximately 500 ms. Preview stops any active song playback first to ensure the PSG channel is available. After 500 ms the channel is silenced automatically.
+1. In **Envelopes** click **New PSG envelope** or **New modulation**.
+   Give it a name, enter the bytes separated by spaces and click
+   **Apply envelope**. **Duplicate** gives you a copy of an existing
+   envelope to experiment with.
+2. Select the clip you want and open **Commands → Linked source settings**.
+   Choose your **PSG volume envelope** or **Modulation envelope** and
+   click **Apply source**. Choose **None** to take it off again.
+3. To change it halfway through a phrase, use a timed **Set PSG envelope**
+   or **Set modulation envelope** command. **Off** switches it off.
+   Check these commands as well as the source settings if **Delete unused**
+   is greyed out.
 
-If the playback engine is not connected (no audio device available), the preview button does nothing.
+If Studio won’t accept the bytes, start with one of the short examples
+above. A loop has to play at least one step, so `80` on its own won’t
+work. Check the envelope kind and project version if it objects to a
+negative offset. With the basic version 3 format, finish with `80`,
+`81` or `83`.
 
-## Confirming or Discarding Edits
-
-The editor works on a copy of the original envelope. Click **OK** to apply your changes back to the song, or **Cancel** to discard them. No changes are written until you confirm.
-
-## Tips
-
-- Two-to-four-step envelopes make good percussion. A single loud step followed by one or two quick decay steps creates convincing hi-hat and kick imitations.
-- Longer envelopes (eight or more steps) with gradual decay from `0` to `7` work well for sustained melodic tones that fade naturally.
-- Setting volume `0` on every step produces a sustained square wave with no envelope shaping -- the note plays at full volume until the next note or rest.
+Next, [make a drum fill with the DAC](06-dac-samples.md), or
+[add an envelope to the original Lantern walk](recipes.md#give-the-psg-a-go).

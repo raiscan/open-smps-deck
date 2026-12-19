@@ -2,11 +2,13 @@ package com.opensmpsdeck.studio;
 
 import com.opensmpsdeck.project.*;
 import com.opensmpsdeck.project.Sequence;
+import javafx.scene.Cursor;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.TransferMode;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
 import java.util.*;
 import java.util.function.*;
 
@@ -14,20 +16,44 @@ import java.util.function.*;
 final class TimelineView extends ViewportCanvas {
     static final int GUTTER=104, RULER=40, ROW=52;
     static final List<String> LANES=List.of("FM1","FM2","FM3","FM4","FM5","PSG1","PSG2","PSG3","DAC");
-    private static final Font FONT=Font.font("System",13);
-    private static final Color BACKGROUND=Color.web("#101722"), EVEN_ROW=Color.web("#141d2a"), ODD_ROW=Color.web("#111a26"),
-            ROW_LINE=Color.web("#243043"), BAR_LINE=Color.web("#344257"), BEAT_LINE=Color.web("#233043"),
-            BAR_LABEL=Color.web("#d1dbe8"), BEAT_LABEL=Color.web("#6f8198"), GROUP_SHADE=Color.web("#171426",.94),
-            GROUP_EDGE=Color.web("#9476ca"), LOOP=Color.web("#ffcb77", .12), PLAYHEAD=Color.web("#ffcb77"),
-            GUTTER_FILL=Color.web("#172130"), GUTTER_LABEL=Color.web("#74869d"), LANE_ACTIVE=Color.web("#d8f7ee"),
-            LANE_LABEL=Color.web("#94a6bc"), SOLO=Color.web("#5cddbc"), MUTE=Color.web("#ffcb77"),
-            GROUP_LINE_ACTIVE=Color.web("#e1d6ff"), GROUP_LINE=Color.web("#9c80dc"), GROUP_CHILD=Color.web("#8060b9", .38),
-            GROUP_CHILD_LINE=Color.web("#bda1f5", .78), GROUP_HEADER_ACTIVE=Color.web("#654695"), GROUP_HEADER=Color.web("#493769"),
-            GROUP_REPEAT=Color.web("#bda1f5",.60), GROUP_TITLE=Color.web("#f1eaff"), AGENT_NOTE=Color.web("#b4a1ff"),
-            HUMAN_NOTE=Color.web("#ffcb77"), DAC_FILL=Color.web("#634731"), FM_FILL=Color.web("#245f58"), PSG_FILL=Color.web("#284d79"),
-            ACTIVE_EDGE=Color.web("#d9fff0"), DAC_EDGE=Color.web("#e7ab69"), FM_EDGE=Color.web("#48bca1"), PSG_EDGE=Color.web("#6399db"),
-            REPEAT_LINE=Color.web("#89d7cf",0.4), TRIGGER=Color.web("#ffcf95"), FM_NOTE=Color.web("#9ef0d7",0.65),
-            PSG_NOTE=Color.web("#b5d4ff",0.65), CLIP_TITLE=Color.web("#e5f8f4"), HANDLE=Color.web("#d4f3ef",0.7);
+    private static final Font FONT=Font.font("System",12.5);
+    private static final Font FONT_BOLD=Font.font("System",FontWeight.BOLD,12.5);
+    private static final Font RULER_BAR_FONT=Font.font("System",FontWeight.BOLD,12);
+    private static final Font RULER_BEAT_FONT=Font.font("System",11);
+    private static final Font HEADER_FONT=Font.font("System",FontWeight.BOLD,10.5);
+    private static final Font PILL_FONT=Font.font("System",FontWeight.BOLD,11);
+    private static final Color BACKGROUND=Color.web("#101722"), EVEN_ROW=Color.web("#131c29"), ODD_ROW=Color.web("#101824"),
+            ALT_BAR=Color.web("#ffffff",0.018), LANE_HIGHLIGHT=Color.web("#61d9b6",0.045),
+            ROW_LINE=Color.web("#212f42"), BANK_LINE=Color.web("#31455f"),
+            BAR_LINE=Color.web("#33465f"), BEAT_LINE=Color.web("#1d2a3b"), SUB_BEAT_LINE=Color.web("#162131"),
+            RULER_BG=Color.web("#152030"), RULER_BORDER=Color.web("#2c3e55"),
+            RULER_BAR_TICK=Color.web("#4c6482"), RULER_BEAT_TICK=Color.web("#2e4057"),
+            BAR_LABEL=Color.web("#dce7f5"), BEAT_LABEL=Color.web("#6f84a0"),
+            GROUP_SHADE=Color.web("#171426",.94), GROUP_EDGE=Color.web("#9476ca"),
+            LOOP=Color.web("#ffcb77",.12), LOOP_BAR=Color.web("#ffcb77",.80), PLAYHEAD=Color.web("#ffcb77"),
+            PLAYHEAD_EDGE=Color.web("#101722"),
+            GUTTER_FILL=Color.web("#15202f"), GUTTER_SELECTED=Color.web("#1c2b3e"), GUTTER_SILENCED=Color.web("#121a27"),
+            GUTTER_LABEL=Color.web("#7f94b0"), LANE_ACTIVE=Color.web("#effcf8"),
+            LANE_LABEL=Color.web("#a6b8ce"), LANE_MUTED_LABEL=Color.web("#5d7088"),
+            PILL_BG=Color.web("#1c293b"), PILL_BORDER=Color.web("#2e4159"), PILL_TEXT=Color.web("#8ea2bc"),
+            SOLO_BG=Color.web("#1d5a50"), SOLO=Color.web("#5cddbc"), SOLO_TEXT=Color.web("#ecfffb"),
+            MUTE_BG=Color.web("#584220"), MUTE=Color.web("#ffcb77"), MUTE_TEXT=Color.web("#fff6e0"),
+            SILENCED_VEIL=Color.web("#0b111b",0.46),
+            GROUP_LINE_ACTIVE=Color.web("#e7ddff"), GROUP_LINE=Color.web("#9c80dc"),
+            GROUP_CHILD=Color.web("#7d5eb8",.36), GROUP_CHILD_LINE=Color.web("#bda1f5",.72),
+            GROUP_HEADER_ACTIVE=Color.web("#664896"), GROUP_HEADER=Color.web("#483668"),
+            GROUP_HEADER_RULE=Color.web("#bda1f5",.35), GROUP_REPEAT=Color.web("#bda1f5",.55),
+            GROUP_TITLE=Color.web("#f4efff"), AGENT_NOTE=Color.web("#b4a1ff"), HUMAN_NOTE=Color.web("#ffcb77"),
+            DAC_FILL=Color.web("#583f2b"), DAC_FILL_ACTIVE=Color.web("#684b34"), DAC_HEADER=Color.web("#6e4f36"),
+            FM_FILL=Color.web("#1f534d"), FM_FILL_ACTIVE=Color.web("#26655d"), FM_HEADER=Color.web("#2a6d64"),
+            PSG_FILL=Color.web("#23446c"), PSG_FILL_ACTIVE=Color.web("#2a5282"), PSG_HEADER=Color.web("#2e588a"),
+            CLIP_HEADER_RULE=Color.web("#ffffff",0.10),
+            ACTIVE_EDGE=Color.web("#d8fff3"), GHOST_ORIGIN=Color.web("#90a8c4",0.35),
+            DAC_EDGE=Color.web("#e7ab69"), FM_EDGE=Color.web("#48bca1"), PSG_EDGE=Color.web("#6399db"),
+            REPEAT_LINE=Color.web("#c7f3ea",0.38), TRIGGER=Color.web("#ffd39b"), TRIGGER_HEAD=Color.web("#fff0d6"),
+            FM_NOTE=Color.web("#9cf2d9",0.82), PSG_NOTE=Color.web("#bad9ff",0.82),
+            CLIP_TITLE=Color.web("#eefaf7"), HANDLE=Color.web("#d4f3ef",0.58), HANDLE_ACTIVE=Color.web("#f2fffc",0.92),
+            FOCUS_ACCENT=Color.web("#61d9b6"), FOCUS_FRAME=Color.web("#61d9b6",0.48);
     StudioProject project;
     String selected;
     String selectedLane="FM1";
@@ -61,6 +87,7 @@ final class TimelineView extends ViewportCanvas {
     private Placement dragging, ghost;
     private double pressX;
     private boolean resizing;
+    private Cursor lastCursor = Cursor.DEFAULT;
 
     TimelineView() { this(false); }
 
@@ -68,6 +95,9 @@ final class TimelineView extends ViewportCanvas {
         this.readOnly=readOnly;
         dimensions(1400,RULER+LANES.size()*ROW+20);
         referenceLane.loaded = () -> setProject(project, selected);
+        canvas.focusedProperty().addListener((o, a, b) -> draw());
+        canvas.setOnMouseMoved(e -> applyCursor(cursorAt(e.getX(), e.getY())));
+        canvas.setOnMouseExited(e -> applyCursor(Cursor.DEFAULT));
         canvas.setOnMousePressed(e -> {
             if (e.getButton() != MouseButton.PRIMARY) return;
             canvas.requestFocus();
@@ -180,6 +210,55 @@ final class TimelineView extends ViewportCanvas {
             e.setDropCompleted(item != null && placement.test(item));
             e.consume();
         });
+    }
+
+    private void applyCursor(Cursor next) {
+        if (next != lastCursor) {
+            lastCursor = next;
+            canvas.setCursor(next);
+        }
+    }
+
+    Cursor cursorAt(double x, double y) {
+        if (project == null) return Cursor.DEFAULT;
+        if (y >= RULER && y < RULER + LANES.size() * ROW && x >= 53 && x < GUTTER) return Cursor.HAND;
+        if (x >= GUTTER && y < RULER) return Cursor.HAND;
+        if (x >= GUTTER && markerAt(x, y) != null) return Cursor.HAND;
+        Placement item = hit(x, y);
+        if (item == null || readOnly) return Cursor.DEFAULT;
+        if (x >= tickX(item.endTick()) - 10) return Cursor.E_RESIZE;
+        if (item instanceof Clip || item instanceof GroupPlacement group && blocks.get(group.id()).headerAt(y))
+            return Cursor.OPEN_HAND;
+        return Cursor.DEFAULT;
+    }
+
+    boolean laneSilenced(String lane) {
+        if (monitor.muted(lane)) return true;
+        for (String candidate : LANES) {
+            if (monitor.soloed(candidate)) return !monitor.soloed(lane);
+        }
+        return false;
+    }
+
+    static int barLabelStep(double pixelsPerBar) {
+        if (pixelsPerBar <= 0) return 1;
+        int step = 1;
+        while (pixelsPerBar * step < 34) step *= 2;
+        return step;
+    }
+
+    static double notePreviewY(int pitch, int minPitch, int maxPitch, double top, double bottom) {
+        double span = Math.max(12, maxPitch - minPitch);
+        double center = (minPitch + maxPitch) / 2.0;
+        double low = center - span / 2.0;
+        double ratio = Math.clamp((pitch - low) / span, 0, 1);
+        return bottom - ratio * (bottom - top);
+    }
+
+    private static Color laneAccent(String lane) {
+        if (lane.startsWith("PSG")) return PSG_EDGE;
+        if (lane.equals("DAC")) return DAC_EDGE;
+        return FM_EDGE;
     }
 
     private boolean validDropPosition(double x, double y) {
@@ -332,6 +411,14 @@ final class TimelineView extends ViewportCanvas {
     }
 
     private void drawGroup(GraphicsContext g, GroupBlock block) {
+        boolean moving = ghost instanceof GroupPlacement changed && changed.id().equals(block.item.id())
+                && !changed.equals(block.item);
+        if (moving) {
+            double ox = tickX(block.item.startTick()), oend = tickX((long)block.item.startTick() + block.item.lengthTicks());
+            double top = block.top(), bottom = RULER + (block.lastRow + 1) * ROW - 5;
+            g.setStroke(GHOST_ORIGIN);
+            g.strokeRoundRect(ox + .5, top + .5, Math.max(1, oend - ox - 1), bottom - top - 1, 6, 6);
+        }
         GroupPlacement item = ghost instanceof GroupPlacement changed && changed.id().equals(block.item.id())
                 ? changed : block.item;
         double x = tickX(item.startTick()), end = tickX((long)item.startTick()+item.lengthTicks());
@@ -344,145 +431,440 @@ final class TimelineView extends ViewportCanvas {
         g.setFill(GROUP_CHILD);
         g.setStroke(GROUP_CHILD_LINE);
         for (Clip child : block.content) {
-            double a = Math.max(left, tickX((long)child.startTick()+item.startTick()-block.item.startTick()));
-            double b = Math.min(Math.min(end, right), tickX((long)child.startTick()+item.startTick()-block.item.startTick())+child.lengthTicks()*scale);
+            double childStartX = tickX((long)child.startTick()+item.startTick()-block.item.startTick());
+            double a = Math.max(left + 1, childStartX);
+            double b = Math.min(Math.min(end - 1, right), childStartX + child.lengthTicks()*scale);
             if (b <= a) continue;
             double y = RULER+LANES.indexOf(child.lane())*ROW;
-            g.fillRect(a,y+8,b-a,ROW-16);
-            g.strokeLine(a,y+ROW-11,b,y+ROW-11);
+            double barTop = y == RULER + block.firstRow * ROW ? top + header + 2 : y + 8;
+            double barBottom = y + ROW - 8;
+            if (barBottom > barTop) {
+                g.setFill(GROUP_CHILD);
+                g.fillRoundRect(a, barTop, b - a, barBottom - barTop, 4, 4);
+                g.setStroke(GROUP_CHILD_LINE);
+                g.strokeLine(a + 2, barBottom - 2.5, b - 2, barBottom - 2.5);
+                Sequence childSeq = sequence(child.sequenceId());
+                if (childSeq != null && barBottom - barTop >= 12) {
+                    drawGroupChildNotes(g, childSeq, child, childStartX, a + 2, b - 2, barTop + 3, barBottom - 5);
+                }
+            }
         }
         g.setFill(active ? GROUP_HEADER_ACTIVE : GROUP_HEADER);
-        g.fillRect(left,top,right-left,header);
+        g.fillRoundRect(left, top, right - left, header, 6, 6);
+        if (bottom - top > header + 4) {
+            g.fillRect(left, top + header - 6, right - left, 6);
+        }
+        g.setStroke(GROUP_HEADER_RULE);
+        g.strokeLine(left, Math.floor(top + header) + .5, right, Math.floor(top + header) + .5);
         g.setStroke(line);
-        g.strokeRect(x+.5,top+.5,end-x-1,bottom-top-1);
+        g.setLineWidth(active ? 1.75 : 1);
+        g.strokeRoundRect(x + .5, top + .5, Math.max(1, end - x - 1), bottom - top - 1, 6, 6);
+        g.setLineWidth(1);
         double period = block.source.lengthTicks()*scale;
         double first = Math.max(1,Math.ceil((left-x)/period));
         g.setStroke(GROUP_REPEAT);
-        for (double boundary=x+first*period; boundary<right; boundary+=period)
-            g.strokeLine(boundary,top,boundary,bottom);
+        for (double boundary=x+first*period; boundary<right; boundary+=period) {
+            double bx = Math.floor(boundary) + .5;
+            g.strokeLine(bx, top + 1, bx, bottom - 1);
+        }
         g.setFill(GROUP_TITLE);
-        g.fillText(CanvasText.fit(block.source.name(),FONT,right-left-17),left+8,top+15);
-        if (end-6 < right) {
-            g.setFill(line);
-            g.fillRoundRect(end-6,top+5,2,12,2,2);
+        g.setFont(FONT_BOLD);
+        double titleReserve = !readOnly && end - 10 < right ? 18 : 10;
+        g.fillText(CanvasText.fit(block.source.name(), FONT_BOLD, right - left - titleReserve),
+                left + 8, top + CanvasText.centeredBaseline(FONT_BOLD, header));
+        if (!readOnly && end - 7 < right && end - 7 >= left) {
+            g.setFill(active ? HANDLE_ACTIVE : line);
+            g.fillRoundRect(end - 7, top + 5, 2.5, 12, 2, 2);
         }
     }
+
     @Override void paint() {
-        GraphicsContext g=canvas.getGraphicsContext2D(); double w=canvas.getWidth();
-        g.setFill(BACKGROUND); g.fillRect(0,0,w,canvas.getHeight());
+        GraphicsContext g=canvas.getGraphicsContext2D();
+        double w=canvas.getWidth(), h=canvas.getHeight();
+        g.setFill(BACKGROUND); g.fillRect(0,0,w,h);
         var shownLoop = loopDrag == null ? loop : loopDrag;
         referenceLane.viewport(w, offset, scale * ticksPerSecond(), ReviewTransport.secondsAt(readOnly ? null : project, playhead), shownLoop);
         if(project==null) return;
-        g.setFont(FONT);
+
+        double lanesBottom = RULER + LANES.size() * ROW;
         for(int row=0;row<LANES.size();row++) {
-            g.setFill(row%2==0?EVEN_ROW:ODD_ROW); g.fillRect(0,RULER+row*ROW,w,ROW);
-            g.setStroke(ROW_LINE); g.strokeLine(0,RULER+(row+1)*ROW,w,RULER+(row+1)*ROW);
+            double rowTop = RULER + row * ROW;
+            g.setFill(row%2==0?EVEN_ROW:ODD_ROW);
+            g.fillRect(GUTTER, rowTop, Math.max(0, w - GUTTER), ROW);
+            if (laneSelected && LANES.get(row).equals(selectedLane)) {
+                g.setFill(LANE_HIGHLIGHT);
+                g.fillRect(GUTTER, rowTop, Math.max(0, w - GUTTER), ROW);
+            }
         }
-        int beat=project.ticksPerBeat(); long first=Math.max(0,(long)Math.floor(offset/(beat*scale)));
-        long last=(long)Math.ceil((offset+w)/(beat*scale));
+
+        int beat=project.ticksPerBeat();
+        double beatWidth = beat * scale;
+        double barWidth = readOnly ? beatWidth : beatWidth * 4.0;
+        long first=Math.max(0,(long)Math.floor(offset/beatWidth));
+        long last=(long)Math.ceil((offset+w)/beatWidth);
+        if (!readOnly) {
+            long firstBar = Math.max(0, first / 4);
+            long lastBar = last / 4 + 1;
+            g.setFill(ALT_BAR);
+            for (long bar = firstBar; bar <= lastBar; bar++) {
+                if ((bar & 1) == 0) continue;
+                double x0 = Math.max(GUTTER, GUTTER + bar * barWidth - offset);
+                double x1 = Math.min(w, GUTTER + (bar + 1) * barWidth - offset);
+                if (x1 > x0) g.fillRect(x0, RULER, x1 - x0, lanesBottom - RULER);
+            }
+        }
+
+        for(int row=0;row<LANES.size();row++) {
+            double lineY = Math.floor(RULER + (row + 1) * ROW) + .5;
+            boolean bankBreak = row == 4 || row == 7;
+            g.setStroke(bankBreak ? BANK_LINE : ROW_LINE);
+            g.strokeLine(GUTTER, lineY, w, lineY);
+        }
+
+        boolean showSubBeat = !readOnly && beatWidth >= 64;
         for(long b=first;b<=last;b++) {
-            double x=GUTTER+(double)b*beat*scale-offset;
-            if(x<GUTTER) continue;
+            double rawX = GUTTER + (double)b * beatWidth - offset;
+            if (showSubBeat) {
+                double halfX = Math.floor(rawX + beatWidth * 0.5) + .5;
+                if (halfX >= GUTTER && halfX <= w) {
+                    g.setStroke(SUB_BEAT_LINE);
+                    g.strokeLine(halfX, RULER, halfX, lanesBottom);
+                }
+            }
+            if(rawX < GUTTER) continue;
+            double x = Math.floor(rawX) + .5;
             boolean bar=readOnly||b%4==0;
-            g.setStroke(bar?BAR_LINE:BEAT_LINE); g.strokeLine(x,RULER,x,canvas.getHeight());
-            g.setFill(bar?BAR_LABEL:BEAT_LABEL);
-            g.fillText(readOnly?b+" s":bar?String.valueOf(b/4+1):"·",x+6,24);
+            g.setStroke(bar?BAR_LINE:BEAT_LINE);
+            g.strokeLine(x, RULER, x, lanesBottom);
         }
+
         if (parentId != null) {
             g.save(); g.setGlobalAlpha(.26);
-            for (Clip clip : backdrop) drawClip(g,clip,0,false);
+            for (Clip clip : backdrop) drawClip(g,clip,0,false,false);
             g.restore();
             double x = Math.max(GUTTER,tickX(0));
             double end = Math.min(w,tickX(GroupArrangement.source(project,parentId).lengthTicks()));
             if (end > x) {
-                g.setFill(GROUP_SHADE); g.fillRect(x,RULER,end-x,canvas.getHeight()-RULER);
-                g.setStroke(GROUP_EDGE); g.strokeLine(x,RULER,x,canvas.getHeight());
-                g.strokeLine(end,RULER,end,canvas.getHeight());
+                g.setFill(GROUP_SHADE); g.fillRect(x,RULER,end-x,lanesBottom-RULER);
+                g.setStroke(GROUP_EDGE);
+                g.strokeLine(Math.floor(x)+.5,RULER,Math.floor(x)+.5,lanesBottom);
+                g.strokeLine(Math.floor(end)+.5,RULER,Math.floor(end)+.5,lanesBottom);
             }
         }
-        for (Clip clip : clips) drawClip(g,ghost instanceof Clip moved && clip.id().equals(moved.id()) ? moved : clip,origin,true);
+        for (Clip clip : clips) {
+            boolean moving = ghost instanceof Clip moved && clip.id().equals(moved.id()) && !moved.equals(clip);
+            if (moving) drawClipGhostOrigin(g, clip, origin);
+            Clip drawn = ghost instanceof Clip moved && clip.id().equals(moved.id()) ? moved : clip;
+            drawClip(g, drawn, origin, true, moving);
+        }
         for (var block : blocks.values()) drawGroup(g,block);
+
+        for (int row = 0; row < LANES.size(); row++) {
+            if (laneSilenced(LANES.get(row))) {
+                g.setFill(SILENCED_VEIL);
+                g.fillRect(GUTTER, RULER + row * ROW, Math.max(0, w - GUTTER), ROW);
+            }
+        }
+
+        // Ruler bar over plot top
+        g.setFill(RULER_BG);
+        g.fillRect(GUTTER, 0, Math.max(0, w - GUTTER), RULER);
         if (shownLoop != null) {
-            g.setFill(LOOP);
-            g.fillRect(reviewX(shownLoop.start()), 0, reviewX(shownLoop.end()) - reviewX(shownLoop.start()), canvas.getHeight());
+            double lx0 = Math.max(GUTTER, reviewX(shownLoop.start()));
+            double lx1 = Math.min(w, reviewX(shownLoop.end()));
+            if (lx1 > lx0) {
+                g.setFill(LOOP);
+                g.fillRect(lx0, 0, lx1 - lx0, lanesBottom);
+                g.setFill(LOOP_BAR);
+                g.fillRect(lx0, 0, lx1 - lx0, 3);
+            }
         }
+        g.setStroke(RULER_BORDER);
+        g.strokeLine(GUTTER, RULER - .5, w, RULER - .5);
+
+        int barStep = barLabelStep(barWidth);
+        double barBaseline = 17;
+        double beatBaseline = 17;
+        for (long b = first; b <= last; b++) {
+            double rawX = GUTTER + (double)b * beatWidth - offset;
+            if (rawX < GUTTER) continue;
+            double x = Math.floor(rawX) + .5;
+            boolean bar = readOnly || b % 4 == 0;
+            if (bar) {
+                g.setStroke(RULER_BAR_TICK);
+                g.strokeLine(x, RULER - 12, x, RULER);
+                long barIndex = readOnly ? b : b / 4;
+                if (barIndex % barStep == 0) {
+                    g.setFont(RULER_BAR_FONT);
+                    g.setFill(BAR_LABEL);
+                    g.fillText(readOnly ? b + " s" : String.valueOf(barIndex + 1), x + 5, barBaseline);
+                }
+            } else if (beatWidth >= 12) {
+                g.setStroke(RULER_BEAT_TICK);
+                g.strokeLine(x, RULER - 7, x, RULER);
+                if (beatWidth >= 34) {
+                    g.setFont(RULER_BEAT_FONT);
+                    g.setFill(BEAT_LABEL);
+                    g.fillText((b / 4 + 1) + "." + (b % 4 + 1), x + 4, beatBaseline);
+                }
+            }
+        }
+
         for (var note : reviewNotes) drawReviewMarker(g, note);
-        if(playhead>=0) {
-            double x=GUTTER+playhead*scale-offset;
-            if(x>=GUTTER) { g.setStroke(PLAYHEAD); g.strokeLine(x,RULER,x,canvas.getHeight()); }
-        }
-        g.setFill(GUTTER_FILL); g.fillRect(0,0,GUTTER,canvas.getHeight());
-        g.setFill(GUTTER_LABEL); g.fillText("CHANNEL",14,24);
-        for(int row=0;row<LANES.size();row++) {
-            g.setFill(LANES.get(row).equals(selectedLane)?LANE_ACTIVE:LANE_LABEL);
-            g.fillText(LANES.get(row),16,RULER+row*ROW+29);
+
+        // Channel gutter painted over plot (avoids canvas clip)
+        g.setFill(GUTTER_FILL);
+        g.fillRect(0, 0, GUTTER, h);
+        double laneBaseline = CanvasText.centeredBaseline(FONT_BOLD, ROW);
+        double pillBaseline = CanvasText.centeredBaseline(PILL_FONT, 22);
+        for (int row = 0; row < LANES.size(); row++) {
             String lane = LANES.get(row);
-            g.setFill(monitor.soloed(lane) ? SOLO : GUTTER_LABEL);
-            g.fillText("S", 59, RULER + row * ROW + 29);
-            g.setFill(monitor.muted(lane) ? MUTE : GUTTER_LABEL);
-            g.fillText("M", 82, RULER + row * ROW + 29);
+            double rowTop = RULER + row * ROW;
+            boolean activeLane = lane.equals(selectedLane);
+            boolean silenced = laneSilenced(lane);
+            g.setFill(activeLane ? GUTTER_SELECTED : silenced ? GUTTER_SILENCED : GUTTER_FILL);
+            g.fillRect(0, rowTop, GUTTER, ROW);
+
+            // Hardware family accent bar on left gutter edge
+            Color accent = laneAccent(lane);
+            g.setFill(silenced ? accent.deriveColor(0, 0.7, 0.7, 0.35) : activeLane ? accent.brighter() : accent);
+            g.fillRect(0, rowTop + 1, activeLane ? 4 : 3, ROW - 2);
+
+            g.setFont(activeLane ? FONT_BOLD : FONT);
+            g.setFill(silenced ? LANE_MUTED_LABEL : activeLane ? LANE_ACTIVE : LANE_LABEL);
+            g.fillText(lane, 12, rowTop + laneBaseline);
+
+            drawMonitorPill(g, 54, rowTop + 15, 21, 22, "S", monitor.soloed(lane), true, pillBaseline);
+            drawMonitorPill(g, 78, rowTop + 15, 21, 22, "M", monitor.muted(lane), false, pillBaseline);
+
+            double lineY = Math.floor(rowTop + ROW) + .5;
+            boolean bankBreak = row == 4 || row == 7;
+            g.setStroke(bankBreak ? BANK_LINE : ROW_LINE);
+            g.strokeLine(0, lineY, GUTTER, lineY);
+        }
+
+        // Gutter header cell
+        g.setFill(RULER_BG);
+        g.fillRect(0, 0, GUTTER, RULER);
+        g.setFont(HEADER_FONT);
+        g.setFill(GUTTER_LABEL);
+        g.fillText("CHANNEL", 12, CanvasText.centeredBaseline(HEADER_FONT, RULER) + 1);
+        g.setStroke(RULER_BORDER);
+        g.strokeLine(0, RULER - .5, GUTTER, RULER - .5);
+        g.strokeLine(GUTTER - .5, 0, GUTTER - .5, h);
+
+        // Playhead drawn after gutter so the ruler cap stays crisp even at tick 0
+        if (playhead >= 0) {
+            double rawX = GUTTER + playhead * scale - offset;
+            if (rawX >= GUTTER && rawX <= w) {
+                double px = Math.floor(rawX) + .5;
+                g.setStroke(PLAYHEAD);
+                g.setLineWidth(1.5);
+                g.strokeLine(px, RULER - 2, px, lanesBottom);
+                g.setLineWidth(1);
+                double capLeft = Math.max(GUTTER + .5, px - 5);
+                double capRight = Math.min(w - .5, capLeft + 10);
+                double[] xs = {capLeft, capRight, capRight, px, capLeft};
+                double[] ys = {RULER - 12, RULER - 12, RULER - 6, RULER - 1, RULER - 6};
+                g.setFill(PLAYHEAD);
+                g.fillPolygon(xs, ys, 5);
+                g.setStroke(PLAYHEAD_EDGE);
+                g.strokePolygon(xs, ys, 5);
+            }
+        }
+
+        if (canvas.isFocused()) {
+            g.setFill(FOCUS_ACCENT);
+            g.fillRect(0, 0, w, 2);
+            g.setStroke(FOCUS_FRAME);
+            g.strokeRect(.5, .5, Math.max(0, w - 1), Math.max(0, h - 1));
         }
     }
+
+    private void drawMonitorPill(GraphicsContext g, double x, double y, double w, double h,
+                                 String letter, boolean active, boolean isSolo, double baseline) {
+        g.setFill(active ? (isSolo ? SOLO_BG : MUTE_BG) : PILL_BG);
+        g.fillRoundRect(x, y, w, h, 4, 4);
+        g.setStroke(active ? (isSolo ? SOLO : MUTE) : PILL_BORDER);
+        g.strokeRoundRect(x + .5, y + .5, w - 1, h - 1, 4, 4);
+        g.setFont(PILL_FONT);
+        g.setFill(active ? (isSolo ? SOLO_TEXT : MUTE_TEXT) : PILL_TEXT);
+        double textW = CanvasText.width(letter, PILL_FONT);
+        g.fillText(letter, x + (w - textW) / 2.0, y + baseline);
+    }
+
     private void drawReviewMarker(GraphicsContext g, ReviewNote note) {
         double x = reviewX(note.startSeconds());
         if (x < GUTTER || x > canvas.getWidth()) return;
         Color color = "agent".equalsIgnoreCase(note.author()) ? AGENT_NOTE : HUMAN_NOTE;
-        g.setFill(color);
-        g.fillPolygon(new double[]{x - 5, x + 5, x}, new double[]{29, 29, 39}, 3);
+        double px = Math.floor(x) + .5;
         int row = LANES.indexOf(note.laneId() == null ? "" : note.laneId());
         double top = row < 0 ? 29 : RULER + row * ROW + 2;
         if (row >= 0) {
             g.setStroke(color);
-            g.strokeLine(x, top, x, top + ROW - 4);
+            g.strokeLine(px, top, px, top + ROW - 4);
         }
         if (note.endSeconds() != null) {
-            g.fillRect(x, top, reviewX(note.endSeconds()) - x, 3);
+            double endX = reviewX(note.endSeconds());
+            g.setFill(color);
+            g.fillRect(px, top, Math.max(2, endX - px), 3);
         }
+        double[] xs = {px - 5, px + 5, px};
+        double[] ys = {27, 27, 38};
+        g.setFill(color);
+        g.fillPolygon(xs, ys, 3);
+        g.setStroke(PLAYHEAD_EDGE);
+        g.strokePolygon(xs, ys, 3);
     }
 
-    private void drawClip(GraphicsContext g,Clip c,long base,boolean interactive) {
+    private void drawClipGhostOrigin(GraphicsContext g, Clip c, long base) {
+        double x = GUTTER + (base + c.startTick()) * scale - offset;
+        double width = c.lengthTicks() * scale;
+        double y = RULER + LANES.indexOf(c.lane()) * ROW + 5;
+        if (x + width < GUTTER || x > canvas.getWidth()) return;
+        g.setStroke(GHOST_ORIGIN);
+        g.strokeRoundRect(x + .5, y + .5, Math.max(1, width - 1), ROW - 11, 6, 6);
+    }
+
+    private void drawClip(GraphicsContext g, Clip c, long base, boolean interactive, boolean isMoving) {
         Sequence source=sequence(c.sequenceId()); if(source==null) return;
         double w=canvas.getWidth();
         double x=GUTTER+(base+c.startTick())*scale-offset, width=c.lengthTicks()*scale;
-        double y=RULER+LANES.indexOf(c.lane())*ROW+6;
+        double y=RULER+LANES.indexOf(c.lane())*ROW+5;
+        double height = ROW - 10;
+        double headerH = 16;
         if(x+width<GUTTER || x>w) return;
         boolean dac=source.type().equals("DAC");
         boolean fm=source.type().equals("FM");
-        g.setFill(dac?DAC_FILL:fm?FM_FILL:PSG_FILL); g.fillRoundRect(x,y,width,ROW-12,7,7);
         boolean active=interactive && (selectedIds.contains(c.id()) || c.id().equals(selected));
-        g.setStroke(active?ACTIVE_EDGE:dac?DAC_EDGE:fm?FM_EDGE:PSG_EDGE);
-        g.setLineWidth(active?2:1); g.strokeRoundRect(x+1,y+1,width-2,ROW-14,6,6); g.setLineWidth(1);
+
+        Color bodyFill = dac ? (active ? DAC_FILL_ACTIVE : DAC_FILL)
+                : fm ? (active ? FM_FILL_ACTIVE : FM_FILL)
+                : (active ? PSG_FILL_ACTIVE : PSG_FILL);
+        Color headerFill = dac ? DAC_HEADER : fm ? FM_HEADER : PSG_HEADER;
+        g.setFill(bodyFill);
+        g.fillRoundRect(x, y, width, height, 6, 6);
+
+        double visLeft = Math.max(GUTTER, x);
+        double visRight = Math.min(x + width, w);
+        if (visRight > visLeft + 2) {
+            double hl = Math.max(visLeft, x + 1);
+            double hr = Math.min(visRight, x + width - 1);
+            if (hr > hl) {
+                g.setFill(headerFill);
+                g.fillRoundRect(hl, y + 1, hr - hl, headerH, 5, 5);
+                g.fillRect(hl, y + headerH - 4, hr - hl, 5);
+                g.setStroke(CLIP_HEADER_RULE);
+                g.strokeLine(hl, Math.floor(y + headerH + 1) + .5, hr, Math.floor(y + headerH + 1) + .5);
+            }
+        }
+
         // The clip's inner area. Contents are clamped to it rather than clipped.
         double innerLeft=Math.max(GUTTER,x)+3, innerRight=Math.min(x+width,w)-3;
         if (innerRight > innerLeft) {
             long period=Math.max(1,source.lengthTicks());
             int firstRepeat=Math.max(0,(int)((offset-GUTTER-(base+c.startTick())*scale)/(period*scale)));
-            g.setStroke(fm?FM_NOTE:PSG_NOTE);
-            for(int repeat=firstRepeat;(long)repeat*period<c.lengthTicks();repeat++) {
-                double origin=x+(double)repeat*period*scale; if(origin>innerRight) break;
-                if(repeat>0 && origin>=innerLeft) { g.setStroke(REPEAT_LINE); g.strokeLine(origin,y+4,origin,y+ROW-16); }
-                if(dac){
-                    g.setStroke(TRIGGER);
-                    for(SampleTrigger trigger:source.triggers()){
-                        double hitX=origin+trigger.tick()*scale;
-                        if(hitX>=innerLeft&&hitX<=innerRight) g.strokeLine(hitX,y+23,hitX,y+33);
-                    }
-                }
-                g.setStroke(fm?FM_NOTE:PSG_NOTE);
-                double repeatEnd=Math.min(innerRight,x+width-3);
-                for(NoteEvent note:source.notes()) {
-                    double noteX=origin+note.tick()*scale;
-                    if(noteX>=x+width || noteX>innerRight) continue;
-                    double start=Math.max(noteX,innerLeft), end=Math.min(repeatEnd,noteX+note.duration()*scale-2);
-                    if(end<start) continue;
-                    double noteY=y+31-(note.pitch()%24)*0.6;
-                    g.strokeLine(start,noteY,end,noteY);
+            int minPitch = 60, maxPitch = 60;
+            if (!dac && !source.notes().isEmpty()) {
+                minPitch = Integer.MAX_VALUE;
+                maxPitch = Integer.MIN_VALUE;
+                for (NoteEvent note : source.notes()) {
+                    if (note.pitch() < minPitch) minPitch = note.pitch();
+                    if (note.pitch() > maxPitch) maxPitch = note.pitch();
                 }
             }
-            double titleX=Math.max(x+8,GUTTER+8);
-            g.setFill(CLIP_TITLE); g.setFont(FONT);
-            g.fillText(CanvasText.fit(source.name(),FONT,innerRight-titleX),titleX,y+15);
+            double bodyTop = y + headerH + 4;
+            double bodyBottom = y + height - 5;
+            for(int repeat=firstRepeat;(long)repeat*period<c.lengthTicks();repeat++) {
+                double repeatOrigin=x+(double)repeat*period*scale;
+                if(repeatOrigin>innerRight) break;
+                if(repeat>0 && repeatOrigin>=innerLeft) {
+                    double rx = Math.floor(repeatOrigin) + .5;
+                    g.setStroke(REPEAT_LINE);
+                    g.strokeLine(rx, y + 2, rx, y + height - 2);
+                }
+                if(dac){
+                    for(SampleTrigger trigger:source.triggers()){
+                        double hitX=repeatOrigin+trigger.tick()*scale;
+                        if(hitX>=innerLeft && hitX<=innerRight) {
+                            g.setFill(TRIGGER);
+                            g.fillRect(Math.floor(hitX), bodyTop + 1, 2, Math.max(4, bodyBottom - bodyTop - 1));
+                            g.setFill(TRIGGER_HEAD);
+                            g.fillRect(Math.floor(hitX), bodyTop, 2, 2);
+                        }
+                    }
+                } else {
+                    g.setFill(fm ? FM_NOTE : PSG_NOTE);
+                    double repeatEnd=Math.min(innerRight,x+width-3);
+                    for(NoteEvent note:source.notes()) {
+                        double noteX=repeatOrigin+note.tick()*scale;
+                        if(noteX>=x+width || noteX>innerRight) continue;
+                        double start=Math.max(noteX,innerLeft), end=Math.min(repeatEnd,noteX+note.duration()*scale-1.5);
+                        if(end<start) continue;
+                        double noteY = notePreviewY(note.pitch(), minPitch, maxPitch, bodyTop, bodyBottom - 2);
+                        g.fillRect(start, Math.floor(noteY), Math.max(2, end - start), 2.2);
+                    }
+                }
+            }
+            double titleX = Math.max(x + 7, GUTTER + 7);
+            double maxTitleWidth = innerRight - titleX - 2;
+            if (maxTitleWidth > 8) {
+                g.setFill(CLIP_TITLE);
+                g.setFont(active ? FONT_BOLD : FONT);
+                g.fillText(CanvasText.fit(source.name(), active ? FONT_BOLD : FONT, maxTitleWidth),
+                        titleX, y + CanvasText.centeredBaseline(active ? FONT_BOLD : FONT, headerH) + 1);
+            }
         }
-        if(interactive && !readOnly && x+width-6<w){g.setFill(HANDLE); g.fillRoundRect(x+width-6,y+12,2,16,2,2);}
+
+        Color edge = isMoving ? PLAYHEAD : active ? ACTIVE_EDGE : dac ? DAC_EDGE : fm ? FM_EDGE : PSG_EDGE;
+        g.setStroke(edge);
+        g.setLineWidth(active || isMoving ? 2 : 1);
+        double inset = active || isMoving ? 1 : .5;
+        g.strokeRoundRect(x + inset, y + inset, Math.max(1, width - inset * 2), height - inset * 2, 6, 6);
+        g.setLineWidth(1);
+
+        if (interactive && !readOnly && x + width - 6 < w && x + width - 6 >= Math.max(GUTTER, x) + 4) {
+            g.setFill(active ? HANDLE_ACTIVE : HANDLE);
+            g.fillRoundRect(x + width - 5.5, y + headerH + 5, 2, 14, 2, 2);
+        }
+    }
+
+    private void drawGroupChildNotes(GraphicsContext g, Sequence source, Clip child, double originX,
+                                     double left, double right, double top, double bottom) {
+        if (right <= left || bottom <= top) return;
+        long period = Math.max(1, source.lengthTicks());
+        boolean dac = source.type().equals("DAC");
+        int minPitch = 60, maxPitch = 60;
+        if (!dac && !source.notes().isEmpty()) {
+            minPitch = Integer.MAX_VALUE;
+            maxPitch = Integer.MIN_VALUE;
+            for (NoteEvent note : source.notes()) {
+                if (note.pitch() < minPitch) minPitch = note.pitch();
+                if (note.pitch() > maxPitch) maxPitch = note.pitch();
+            }
+        }
+        int firstRepeat = Math.max(0, (int) ((left - originX) / (period * scale)));
+        for (int repeat = firstRepeat; (long) repeat * period < child.lengthTicks(); repeat++) {
+            double repeatOrigin = originX + (double) repeat * period * scale;
+            if (repeatOrigin > right) break;
+            if (dac) {
+                g.setFill(TRIGGER);
+                for (SampleTrigger trigger : source.triggers()) {
+                    double hitX = repeatOrigin + trigger.tick() * scale;
+                    if (hitX >= left && hitX <= right) g.fillRect(Math.floor(hitX), top, 1.5, bottom - top);
+                }
+            } else {
+                g.setFill(GROUP_CHILD_LINE);
+                for (NoteEvent note : source.notes()) {
+                    double noteX = repeatOrigin + note.tick() * scale;
+                    if (noteX > right) continue;
+                    double start = Math.max(noteX, left);
+                    double end = Math.min(right, noteX + note.duration() * scale - 1.5);
+                    if (end < start) continue;
+                    double noteY = notePreviewY(note.pitch(), minPitch, maxPitch, top, bottom - 2);
+                    g.fillRect(start, Math.floor(noteY), Math.max(2, end - start), 2);
+                }
+            }
+        }
     }
 }

@@ -584,6 +584,10 @@ class StudioWindowTest {
             assertTrue(detail.getText().contains("fixture.smps.json"));
             assertTrue(detail.getText().contains("Evening clock"));
             assertTrue(detail.getText().contains("18 ticks"));
+            assertTrue(detail.isVisible());
+            key(detail, KeyCode.ESCAPE, false);
+            assertFalse(detail.isVisible());
+            assertTrue(window.scene().lookup("#catalogue-results").isVisible());
             button("catalogue-apply").fire();
             assertEquals(original.clips(), window.document().project().clips());
             assertEquals(original.envelopes().size() + 1, window.document().project().envelopes().size());
@@ -592,6 +596,41 @@ class StudioWindowTest {
             assertTrue(window.document().dirty());
             key(window.scene().getRoot(), KeyCode.Z, true);
             assertEquals(original, window.document().project());
+            return null;
+        });
+    }
+
+    @Test void buildCatalogueOpensResultsAndKeepsTheLastGoodIndexOnFailure() throws Exception {
+        Path out = folder.resolve("New catalogue.json");
+        fx(() -> {
+            window.showAssets();
+            var tabs = (TabPane) window.scene().lookup("#asset-editor-tabs");
+            tabs.getSelectionModel().selectLast();
+            layout();
+            assertFalse(button("catalogue-build").isDisabled());
+            window.catalogue.build(List.of(file), out);
+            assertTrue(button("catalogue-build").isDisabled());
+            return null;
+        });
+        await(() -> catalogueResultCount() == 2 && !button("catalogue-audition").isDisabled());
+        assertEquals(1, InstrumentCatalogue.open(out).indexedSongs());
+        fx(() -> {
+            assertTrue(button("catalogue-apply").isVisible());
+            assertTrue(button("catalogue-audition").isVisible());
+            var list = (ListView<?>) window.scene().lookup("#catalogue-results");
+            list.requestFocus();
+            key(list, KeyCode.SPACE, false);
+            assertTrue(((Label) window.scene().lookup(".status")).getText().contains("audition"));
+            assertFalse(window.document().dirty());
+            window.catalogue.build(List.of(file), out);
+            return null;
+        });
+        await(() -> ((Label) window.scene().lookup("#catalogue-status")).getText().contains("already exists"));
+        fx(() -> {
+            assertEquals(2, catalogueResultCount());
+            assertFalse(button("catalogue-build").isDisabled());
+            assertFalse(button("catalogue-apply").isDisabled());
+            assertFalse(window.document().dirty());
             return null;
         });
     }
@@ -762,9 +801,37 @@ class StudioWindowTest {
     }
 
     @Test void shortLogicalWorkAreaUsesReachableEditorTabs() throws Exception {
-        fx(()->{stage.setHeight(610);return null;});await(()->window.scene().lookup("#compact-editor-tabs")!=null);
+        fx(()->{stage.setHeight(720);return null;});await(()->window.scene().lookup("#compact-editor-tabs")!=null);
+        fx(()->{
+            var tabs=(TabPane)window.scene().lookup("#compact-editor-tabs");
+            window.showNotes();layout();
+            assertEquals("Editor", tabs.getSelectionModel().getSelectedItem().getText());
+            assertTrue(window.piano.scroll.getViewportBounds().getHeight()>180);
+            stage.setHeight(610);return null;
+        });
+        await(()->window.scene().getHeight()<720);
         fx(()->{window.showNotes();window.scene().getRoot().applyCss();window.scene().getRoot().layout();assertTrue(window.piano.scroll.getViewportBounds().getHeight()>80,"compact notes editor needs usable height");return null;});
         fx(()->{stage.setHeight(900);return null;});await(()->window.scene().lookup("#compact-editor-tabs")==null);
+    }
+
+    @Test void switchingToTheBassBringsTheNotesIntoViewAndPreservesManualScrolling() throws Exception {
+        fx(() -> {
+            var piano = window.piano;
+            var browser = (ListView<?>) window.scene().lookup("#sequence-browser");
+            browser.getSelectionModel().select(2);
+            layout();
+            assertEquals("Stepping stones", piano.sequence.name());
+            double height = piano.scroll.getViewportBounds().getHeight();
+            double top = piano.scroll.getVvalue() * Math.max(0, piano.contentHeight - height);
+            double y = PianoRollView.HEADER + (piano.topPitch - piano.sequence.notes().getFirst().pitch())
+                    * PianoRollView.NOTE_ROW;
+            assertTrue(y >= top && y + PianoRollView.NOTE_ROW <= top + height, "bass must be visible");
+            piano.scroll.setVvalue(0);
+            piano.setSequence(piano.sequence, null, piano.ticksPerBeat);
+            layout();
+            assertEquals(0, piano.scroll.getVvalue());
+            return null;
+        });
     }
 
     @Test void nativeCommandsShareUndoSaveAndKeyboardRouting() throws Exception {

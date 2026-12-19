@@ -10,23 +10,32 @@ import java.util.List;
 public final class StudioApplication extends Application {
     private StudioWindow window;
     @Override public void start(Stage stage) {
+        var args=getParameters().getRaw();
         try {
-            window=open(stage,getParameters().getRaw());
+            window=open(stage,args);
         } catch(Exception e) {
-            Alert alert=new Alert(Alert.AlertType.ERROR,"Could not open the project: "+e.getMessage());
-            alert.setHeaderText(DeckNames.PRODUCT);
-            alert.showAndWait();
-            javafx.application.Platform.exit();
+            try {
+                if(args.isEmpty())throw e;
+                // Explain the problem on the Start page, where Open and the examples are one click away.
+                window=new StudioWindow(stage);
+                window.reportStartProblem("Could not open "+args.getFirst()+": "+e.getMessage());
+                stage.show();
+            } catch(Exception fallback) {
+                Alert alert=new Alert(Alert.AlertType.ERROR,"Could not open the project: "+e.getMessage());
+                alert.setHeaderText(DeckNames.PRODUCT);
+                alert.showAndWait();
+                javafx.application.Platform.exit();
+            }
         }
     }
+    /** Opens the project named by the first argument, or the Start page when there is none. */
     static StudioWindow open(Stage stage,List<String> args) throws java.io.IOException {
-        Path path;
+        StudioWindow studio;
         if(args.isEmpty()) {
-            path=Path.of(System.getProperty("user.home"),".local","share","opensmpsdeck","studio-demo.smps.json");
-            Files.createDirectories(path.getParent());
-            if(!Files.exists(path))ProjectFiles.save(path,DemoProject.create(),null);
-        } else path=Path.of(args.getFirst());
-        var studio=new StudioWindow(stage,path);
+            // Earlier releases opened this demo copy on a bare launch. List it so its edits stay easy to find.
+            RecentProjects.user().adoptLegacyDemo(StudioExamples.dataFolder().resolve("studio-demo.smps.json"));
+            studio=new StudioWindow(stage);
+        } else studio=new StudioWindow(stage,Path.of(args.getFirst()));
         stage.show();
         return studio;
     }

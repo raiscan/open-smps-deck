@@ -78,6 +78,7 @@ final class StudioCaptureRun {
     void shot(String name, String surface, String state, Scene scene) throws Exception {
         var capture = fx(() -> {
             layout(scene);
+            flushCanvases(scene.getRoot());
             var image = scene.snapshot(null);
             int width = (int) image.getWidth(), height = (int) image.getHeight();
             int[] pixels = new int[width * height];
@@ -89,6 +90,14 @@ final class StudioCaptureRun {
             return new Capture(awt, new Size((int) window.getWidth(), (int) window.getHeight()));
         });
         write(name, surface, state, capture.image(), capture.window());
+    }
+
+    // Scene.snapshot can run between the layout pass and the next FX pulse.
+    static void flushCanvases(javafx.scene.Node node) {
+        if (!node.isVisible()) return;
+        if (node instanceof ViewportCanvas canvas) canvas.flush();
+        if (node instanceof javafx.scene.Parent parent)
+            parent.getChildrenUnmodifiable().forEach(StudioCaptureRun::flushCanvases);
     }
 
     private record Capture(BufferedImage image, Size window) {}

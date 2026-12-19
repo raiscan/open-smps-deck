@@ -191,6 +191,7 @@ public class StudioDesignCapture {
             var visible = viewport.localToScene(viewport.getBoundsInLocal());
             System.out.printf("Apply command bottom %.0f, viewport bottom %.0f%n", bounds.getMaxY(), visible.getMaxY());
         }
+        StudioCaptureRun.flushCanvases(window.scene().getRoot());
         WritableImage fxImage = window.scene().snapshot(null);
         int width = (int) fxImage.getWidth(), height = (int) fxImage.getHeight();
         var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);

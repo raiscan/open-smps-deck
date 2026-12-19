@@ -2,20 +2,20 @@
 
 Studio and external agents can edit the same `.smps.json` files. Studio
 plays them through OpenSMPS, OpenGGF’s implementation of the SMPS driver.
-Start with a copy of the [original demo](../../examples/lantern-walk.smps.json)
-if you want to keep the example unchanged.
+Launch with no arguments and choose **Lantern walk** from **Start**. Studio
+opens your own copy. See the [quick start](01-quick-start.md) for a first edit.
 
 Studio follows native display scaling, including Linux GTK/Xft preferences.
 Restart after changing desktop scale. On a short logical screen, use the
-**Arrangement** and **Notes** tabs to give each editor enough space. Double-click
+**Arrangement** and **Editor** tabs to give each editor enough space. Double-click
 a clip or source to open Notes. The inspector has its own scroll area.
 
 ## Import S3&K music
 
 1. Click **Import S3&K…** and choose your 4 MiB locked-on S3&K cartridge image.
 2. Select a song by title or hex ID.
-3. Choose a new `.smps.json` destination. The song opens in a separate Studio
-   window, with its **Arrangement** tab selected.
+3. Choose a new `.smps.json` destination. The song opens on **Arrangement**.
+   If you already have a song open, the import gets a separate Studio window.
 
 The pinned sequencer lays out FM and PSG notes and DAC hits in eight-second
 clips. The ruler measures playback time, so tempo changes and loops stay
@@ -240,12 +240,18 @@ undo, Save and recovery flow; typing alone does not save a draft.
 
 ## Browse the instrument catalogue
 
-Under **Voices & assets → Catalogue**, choose **Open catalogue…** and select a
-local index. Search or choose an asset kind. **View variant** shows its native
-settings and source occurrences. **Audition** plays it with the variant's driver and uses the shared Stop
-control. **Add to project**
-is undoable. Added assets are saved with the project. A PSG noise recipe
-adds a linked PSG3 clip after your current arrangement.
+Under **Voices & assets → Catalogue**, choose **Build catalogue…**. Select
+one or more saved project files and give the catalogue a new name. Studio
+reads the files you choose. It leaves the projects alone and won’t replace
+an existing file. **Open catalogue…** opens an index made here or by the CLI.
+
+Search by name or choose a kind. The source song appears on the right.
+Use the arrow keys in the results list and press **Space** to audition a
+sound. **Enter** or **View variant** shows the settings and all its sources.
+**Esc** returns to the results. **Audition** uses the variant’s driver
+and shares the song’s **Stop** button. **Add to project** is undoable.
+A PSG noise recipe adds a linked PSG3 clip after the arrangement. Save your
+project to keep the added assets. Try the [catalogue exercise](recipes.md#your-own-instrument-catalogue).
 
 To build an index for Sonic 1 or Sonic 2, use your own verified REV01 ROM.
 From a private working directory, set `jar` to the path to the headless JAR
@@ -303,7 +309,7 @@ file and refresh resumes automatically.
 
 With unsaved local edits, external changes produce a **CONFLICT**. Your local
 work remains visible, and Save refuses to overwrite the external file.
-**Reload file + keep local recovery** writes your local version to a unique
+**Reload with recovery** writes your local version to a unique
 sibling recovery JSON, then opens the valid disk version. Save As can also keep a
 separate working copy. Reload will not discard work if the disk file is invalid.
 New/Open/Close ask about unsaved changes. Undo history resets on adopting an

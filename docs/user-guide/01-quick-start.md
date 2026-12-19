@@ -1,59 +1,125 @@
-# Quick Start
+# Your first five minutes in Studio
 
-Get OpenSMPS-Deck running and make your first sound in under two minutes.
+Let’s change one note in a tune. The interesting bit is what happens about
+13 seconds later.
 
-## Prerequisites
+You can do this with the six songs that come with OpenSMPS-Deck. You don’t
+need a Mega Drive, a ROM, stems or any AI tools.
 
-- **Java 21** or later (check with `java -version`)
-- **Apache Maven** 3.9+ (check with `mvn -version`)
+## 1. Get Studio running
 
-Clone the repository, then build:
+If you’ve already built the Studio JAR, skip to the last command.
+Otherwise you’ll need Git, JDK 25 and Apache Maven. Run `mvn -version` to
+check that **Maven** is using Java 25 too. The first build downloads the
+dependencies. Build on the machine you’ll use for music, as the JAR includes
+the JavaFX libraries for that platform.
 
-```bash
-mvn compile
+In a terminal or PowerShell, run each line in turn.
+
+```sh
+git clone https://github.com/raiscan/open-smps-deck.git
+cd open-smps-deck
+mvn -B -pl studio -am package -DskipTests
+java -jar studio/target/opensmpsdeck-studio-0.1.0-SNAPSHOT.jar
 ```
 
-Launch the application:
+You’ll need a desktop with sound. On Linux that includes GTK and an X11
+or XWayland session. FFmpeg is optional for this walkthrough.
 
-```bash
-mvn exec:java -pl app -Dexec.mainClass=com.opensmpsdeck.Launcher
+## 2. Pick a tune
+
+![The Start page with Lantern walk highlighted and five more examples underneath](images/start.png)
+
+Press **▶** beside **Lantern walk** to hear the original straight away.
+Press the square to stop. You can try all six songs without creating a file.
+
+Click the **Lantern walk** title. Studio opens your own editable
+copy in `~/.local/share/opensmpsdeck/examples/`. The `~` means your home
+folder, including on Windows. You can use **Save as…** to put it somewhere
+more convenient.
+
+The name of the song appears beside **Play**. The line underneath tells you
+which file you’re working on. For a first visit it’s `lantern-walk.smps.json`.
+
+## 3. Listen
+
+Press **Play**. The tune lasts about 26 seconds. Listen for three parts.
+
+- **FM1** starts with the tune, *Lantern / A*. It goes up C, E, G.
+- **FM3** plays *Stepping stones*, the bass. It changes note every two beats.
+- **PSG1** answers with three much higher notes in the second bar. That’s
+  *Fireflies*. Scroll down the timeline if you can’t see PSG1.
+
+Try the little **S** beside FM1 to hear the tune on its own. Click **S**
+again to bring the others back in. **Stop** ends playback. Click bar **1**
+on the ruler to put the playhead back at the start.
+
+## 4. Change the tune
+
+1. Double-click the first **Lantern / A** clip on FM1. This gives the piano
+   roll more room. On a short screen it opens the **Editor** tab.
+2. Click the long third note in the piano roll, under beat **3**. It’s a
+   G5. The boxes below it should read **Tick** `24`, **Length** `18` and
+   **MIDI pitch** `79`.
+3. Press **=** twice, without Shift. Each press raises the note a semitone.
+   You should now have an A5. Alternatively, change **MIDI pitch** to `81`
+   and click **Apply note**.
+4. Go back to **Arrangement** if you’re using tabs. Click bar **1** on the
+   ruler and press **Play**. Listen to the first bar and then the fifth.
+
+![The third note raised to A5, with tick 24, length 18 and MIDI pitch 81 underneath](images/change-a-note.png)
+
+You’ve just changed the tune in two places. There’s only one *Lantern / A*
+**sequence**, and the two **clips** on FM1 both play it. Handy if you’ve
+made the same mistake in every chorus!
+
+Prefer the G? Use **Ctrl+Z** (**Cmd+Z** on macOS) once per change. You’ll
+need two undos if you pressed **=** twice.
+
+## 5. Keep it
+
+Click **Save** or press **Ctrl+S** (**Cmd+S** on macOS). The asterisk beside
+the title goes away and the file line changes from `UNSAVED` to `LIVE`.
+
+Next time you run Studio, your song is under **Recent**. If you saved
+changes to the original example copy, **New copy** beside the example will
+give you a fresh one. You can keep both.
+
+## Make a WAV
+
+If you have `ffmpeg` on your path, click **Export…**, leave **WAV audio**
+selected, then click **Choose output…**. Give it a new name. The default
+**Master to −14 LUFS** makes a listening copy.
+
+Without FFmpeg, the command-line tool built alongside Studio can write
+the unmastered audio. Save the song first. This example uses the default
+file location in a Linux or macOS shell.
+
+```sh
+java -jar headless/target/opensmpsdeck-headless-0.1.0-SNAPSHOT.jar render-project \
+  ~/.local/share/opensmpsdeck/examples/lantern-walk.smps.json ~/lantern-walk.wav --frames 1700
 ```
 
-## What You See
+On Windows, use this in PowerShell.
 
-The window opens with an empty song. From top to bottom:
+```powershell
+java -jar headless/target/opensmpsdeck-headless-0.1.0-SNAPSHOT.jar render-project "$HOME/.local/share/opensmpsdeck/examples/lantern-walk.smps.json" "$HOME/lantern-walk.wav" --frames 1700
+```
 
-- **Menu bar** and **Transport bar** -- play/stop controls, tempo, SMPS mode selector.
-- **Song view** (left side) -- per-channel chain overview showing the song structure.
-- **Breadcrumb bar** and **Chain strip** -- navigation path and clickable phrase cells for the active channel.
-- **Tracker grid** -- 10 columns, one per channel: FM1 through FM5, DAC, PSG1 through PSG3, and Noise. Each column shows note, instrument, and effect sub-columns.
-- **Instrument panel** (right side) -- voice bank for FM voices and PSG envelope list.
+At 60 frames per second that allows just over 28 seconds, enough for the
+original eight bars. If you used **Save as…**, use the path to that file.
 
-The cursor starts on row 0 of the **FM1** channel. The default octave is 4.
+## If something goes wrong
 
-## Make Your First Sound
+| What happened | What to try |
+| --- | --- |
+| Maven says the release version isn’t supported | Check `mvn -version`. Set `JAVA_HOME` to your JDK 25 installation. |
+| Studio says `Could not open` | Open the file from **Start → Open project…**, or try **Lantern walk** to check the installation. |
+| `Preview unavailable` and no sound | Check your output device and press **Play** again. You can still export without an audio device. |
+| Space types a space | Click back on the timeline. In the catalogue results Space auditions a sound. |
+| The note jumped an octave | Undo, then press **=** without Shift. |
+| The **Review** panel appeared | **N** starts a review note. Click **Cancel**, then **Review** to hide the panel. |
+| Export mentions FFmpeg | Put `ffmpeg` on your path or try the raw WAV command above. |
 
-### 1. Enter a note
-
-Press `Z`. A **C-4** note appears on the first row of FM1. The cursor advances to the next row.
-
-### 2. Play it back
-
-Press `Space`. The built-in default FM voice plays your note. Press `Space` again to stop, or press `Escape`.
-
-### 3. Add more notes
-
-Press `X` for D, `C` for E, `V` for F. You now have four notes in a row. Press `Space` to hear the sequence.
-
-### 4. Change the octave
-
-Press `F5` to switch to octave 5. Press `Z` again -- you get **C-5**, one octave higher. Use `F1` through `F8` to set the octave directly.
-
-### 5. Create an FM voice
-
-In the **Instrument panel** on the right, click **+** under **Voice Bank**. In the dialog that appears, click **Init** to load a default voice, then click **OK**. Now enter a note -- it uses your new voice. Double-click the voice name to open the **FM Voice Editor** and shape the sound.
-
-## Next Steps
-
-- [Tutorial: Your First Song](02-tutorial-first-song.md) -- full walkthrough from empty project to exported SMPS binary.
-- [Interface Overview](03-interface-overview.md) -- detailed breakdown of every panel, for users who already know trackers.
+Next, [write a part of your own](02-tutorial-first-song.md) or
+[take a tour of Studio](03-interface-overview.md).
