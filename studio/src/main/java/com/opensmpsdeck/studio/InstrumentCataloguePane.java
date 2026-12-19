@@ -14,21 +14,24 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
-import javafx.scene.control.Tab;
-import javafx.scene.control.TabPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.util.Duration;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -48,12 +51,12 @@ final class InstrumentCataloguePane extends VBox implements AutoCloseable {
     private final Label status = new Label();
     private final Label range = new Label();
     private final Button open = button("Open catalogue…", "catalogue-open");
+    private final Button build = button("Build catalogue…", "catalogue-build");
     private final Button previous = button("Previous", "catalogue-previous");
     private final Button next = button("Next", "catalogue-next");
     private final Button audition = button("Audition", "catalogue-audition");
     private final Button apply = button("Add to project", "catalogue-apply");
-    private final Tab detailTab = new Tab("Variant");
-    private final TabPane pages = new TabPane();
+    private final Button inspect = button("View variant", "catalogue-inspect");
     private final PauseTransition debounce = new PauseTransition(Duration.millis(180));
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(
             1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(), work -> {
@@ -76,37 +79,68 @@ final class InstrumentCataloguePane extends VBox implements AutoCloseable {
         setSpacing(5);
         setPadding(new Insets(7, 8, 4, 8));
         search.setId("catalogue-search");
-        search.setPromptText("Search instruments");
+        search.setPromptText("Search sounds");
         search.setAccessibleText("Search instruments");
-        search.setPrefWidth(145);
+        search.setPrefWidth(165);
         kind.setId("catalogue-kind");
         kind.setAccessibleText("Instrument kind");
         kind.setPrefWidth(185);
         kind.getItems().add(new KindFilter(null));
         for (Kind item : Kind.values()) kind.getItems().add(new KindFilter(item));
         kind.getSelectionModel().selectFirst();
-        var filters = new FlowPane(6, 5, open, search, kind);
+        var filters = new FlowPane(6, 5, open, build, search, kind);
         open.setOnAction(event -> chooseCatalogue());
+        build.setTooltip(new Tooltip("Collect instruments from one or more saved projects into a new local file"));
+        build.setOnAction(event -> chooseProjects());
 
         status.setId("catalogue-status");
         status.getStyleClass().add("muted");
         status.setMinWidth(0);
         status.setMaxWidth(Double.MAX_VALUE);
         results.setId("catalogue-results");
+        results.setAccessibleText("Instrument variants");
+        results.setAccessibleHelp("Use the arrow keys to select a sound, Space to audition it and Enter for details.");
         results.setMinHeight(0);
-        results.setPlaceholder(new Label("No variants to display"));
+        var empty = new Label("Choose Build catalogue… to collect sounds from saved projects.");
+        empty.setWrapText(true);
+        empty.getStyleClass().add("muted");
+        results.setPlaceholder(empty);
         results.setCellFactory(list -> new ListCell<>() {
+            private final Label name = new Label();
+            private final Label source = new Label();
+            private final HBox row = new HBox(12, name, source);
+            {
+                name.setMaxWidth(Double.MAX_VALUE);
+                name.setMinWidth(0);
+                HBox.setHgrow(name, Priority.ALWAYS);
+                source.getStyleClass().add("muted");
+                source.setMaxWidth(260);
+                source.setMinWidth(0);
+                row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+                row.prefWidthProperty().bind(widthProperty().subtract(18));
+                setPrefWidth(1);
+            }
             @Override protected void updateItem(Match match, boolean empty) {
                 super.updateItem(match, empty);
-                setPrefWidth(1);
-                String label = empty || match == null ? null : rowLabel(match);
-                setText(label);
-                setTooltip(label == null ? null : new Tooltip(label));
+                if (empty || match == null) {
+                    setGraphic(null);
+                    setAccessibleText(null);
+                    setTooltip(null);
+                    return;
+                }
+                name.setText(rowLabel(match));
+                source.setText(sourceLabel(match));
+                String description = name.getText() + (source.getText().isBlank() ? "" : " · " + source.getText());
+                setGraphic(row);
+                setAccessibleText(description);
+                setTooltip(new Tooltip(description));
             }
         });
-        Button inspect = button("View variant", "catalogue-inspect");
-        inspect.disableProperty().bind(results.getSelectionModel().selectedItemProperty().isNull());
-        inspect.setOnAction(event -> pages.getSelectionModel().select(detailTab));
+        inspect.setOnAction(event -> {
+            showDetails(!details.isVisible());
+            if (details.isVisible()) details.requestFocus();
+            else results.requestFocus();
+        });
         results.setOnMouseClicked(event -> {
             if (event.getClickCount() == 2 && !inspect.isDisabled()) inspect.fire();
         });
@@ -123,26 +157,28 @@ final class InstrumentCataloguePane extends VBox implements AutoCloseable {
         });
         previous.setOnAction(event -> query(Math.max(0, offset - PAGE_SIZE)));
         next.setOnAction(event -> query(offset + PAGE_SIZE));
-        var pager = new FlowPane(6, 4, previous, next, range, inspect);
-        var resultBody = new VBox(4, pager, results);
-        VBox.setVgrow(results, Priority.ALWAYS);
-
         details.setId("catalogue-details");
         details.setAccessibleText("Selected variant recipe and source occurrences");
         details.setEditable(false);
         details.setWrapText(true);
         details.setMinHeight(0);
         details.setPrefRowCount(4);
+        details.setOnKeyPressed(event -> {
+            if (event.getCode() == KeyCode.ESCAPE) {
+                inspect.fire();
+                event.consume();
+            }
+        });
+        audition.setTooltip(new Tooltip("Press Space on a result to hear it"));
         audition.setOnAction(event -> withSelection(onAudition));
         apply.setOnAction(event -> withSelection(onApply));
-        var variantBody = new VBox(4, new FlowPane(6, 4, audition, apply), details);
-        VBox.setVgrow(details, Priority.ALWAYS);
-        detailTab.setContent(variantBody);
-        pages.getTabs().addAll(new Tab("Results", resultBody), detailTab);
-        pages.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        var pages = new StackPane(results, details);
+        showDetails(false);
         pages.setMinSize(0, 0);
         VBox.setVgrow(pages, Priority.ALWAYS);
-        getChildren().addAll(filters, status, pages);
+        var actions = new FlowPane(6, 4, audition, apply, inspect, previous, next, range);
+        actions.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        getChildren().addAll(filters, status, pages, actions);
         debounce.setOnFinished(event -> query(0));
         search.textProperty().addListener((o, before, after) -> scheduleQuery());
         kind.valueProperty().addListener((o, before, after) -> scheduleQuery());
@@ -150,7 +186,7 @@ final class InstrumentCataloguePane extends VBox implements AutoCloseable {
             debounce.stop();
             query(0);
         });
-        setStatus("Open a local instrument catalogue to browse variants.");
+        setStatus("Open a catalogue or build one from your songs.");
         updateControls();
     }
 
@@ -162,21 +198,49 @@ final class InstrumentCataloguePane extends VBox implements AutoCloseable {
         if (file != null) open(file.toPath());
     }
 
+    private void chooseProjects() {
+        var chooser = new FileChooser();
+        chooser.setTitle("Choose saved projects to collect sounds from");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Studio projects", "*.smps.json", "*.json"));
+        var files = chooser.showOpenMultipleDialog(getScene().getWindow());
+        if (files == null || files.isEmpty() || closed) return;
+        var save = new FileChooser();
+        save.setTitle("Save a new local instrument catalogue");
+        save.setInitialFileName("My instruments.json");
+        save.getExtensionFilters().add(new FileChooser.ExtensionFilter("Instrument catalogue", "*.json"));
+        var destination = save.showSaveDialog(getScene().getWindow());
+        if (destination == null) return;
+        Path output = destination.toPath();
+        if (!destination.getName().toLowerCase(Locale.ROOT).endsWith(".json"))
+            output = output.resolveSibling(destination.getName() + ".json");
+        build(files.stream().map(File::toPath).toList(), output);
+    }
+
+    void build(List<Path> projects, Path output) {
+        load(output, "Collecting instruments…", () -> ProjectCatalogue.build(projects, output));
+    }
+
     void open(Path file) {
+        load(file, "Opening " + file.getFileName() + "…", () -> InstrumentCatalogue.open(file));
+    }
+
+    private void load(Path file, String message, Callable<InstrumentCatalogue> read) {
         if (closed) return;
         debounce.stop();
         loading = true;
-        setStatus("Opening " + file.getFileName() + "…");
+        setStatus(message);
         updateControls();
-        run(() -> InstrumentCatalogue.open(file), catalogue -> {
+        run(read, catalogue -> {
             index = catalogue;
             fileName = file.getFileName().toString();
+            search.clear();
+            kind.getSelectionModel().selectFirst();
             loading = false;
             query(0);
         }, error -> {
             loading = false;
             querying = false;
-            setStatus("Could not open " + file.getFileName() + ". " + error);
+            setStatus(error);
             updateControls();
         });
     }
@@ -185,6 +249,18 @@ final class InstrumentCataloguePane extends VBox implements AutoCloseable {
         for (Node node = focus; node != null; node = node.getParent())
             if (node == this) return true;
         return false;
+    }
+
+    boolean auditionFocusedResult() {
+        if (!results.isFocused()) return false;
+        audition.fire();
+        return true;
+    }
+
+    private void showDetails(boolean visible) {
+        details.setVisible(visible);
+        results.setVisible(!visible);
+        inspect.setText(visible ? "Back to results" : "View variant");
     }
 
     void setEditable(boolean editable) {
@@ -197,7 +273,7 @@ final class InstrumentCataloguePane extends VBox implements AutoCloseable {
         cancelPending();
         querying = true;
         results.getItems().clear();
-        pages.getSelectionModel().selectFirst();
+        showDetails(false);
         setStatus("Searching " + fileName + "…");
         updateControls();
         debounce.playFromStart();
@@ -211,7 +287,7 @@ final class InstrumentCataloguePane extends VBox implements AutoCloseable {
                 null, null, null, null, start, PAGE_SIZE);
         querying = true;
         results.getItems().clear();
-        pages.getSelectionModel().selectFirst();
+        showDetails(false);
         setStatus("Searching " + fileName + "…");
         updateControls();
         run(() -> snapshot.search(filter), page -> {
@@ -220,7 +296,10 @@ final class InstrumentCataloguePane extends VBox implements AutoCloseable {
             total = page.total();
             results.getItems().setAll(page.items());
             if (!page.items().isEmpty()) results.getSelectionModel().selectFirst();
-            setStatus(fileName);
+            results.setPlaceholder(new Label("No matching sounds. Clear the search or try All kinds."));
+            String warnings = snapshot.issues().isEmpty() ? "" : " · " + snapshot.issues().size()
+                    + " scan warnings · " + snapshot.issues().getFirst().detail();
+            setStatus(fileName + warnings);
             updateControls();
         }, error -> {
             querying = false;
@@ -242,11 +321,16 @@ final class InstrumentCataloguePane extends VBox implements AutoCloseable {
         boolean unavailable = index == null || loading;
         boolean selected = results.getSelectionModel().getSelectedItem() != null;
         open.setDisable(loading);
+        build.setDisable(loading);
         search.setDisable(unavailable);
         kind.setDisable(unavailable);
         previous.setDisable(busy || offset == 0);
         next.setDisable(busy || offset + PAGE_SIZE >= total);
-        detailTab.setDisable(busy || !selected);
+        for (Button page : List.of(previous, next)) {
+            page.setVisible(total > PAGE_SIZE);
+            page.setManaged(page.isVisible());
+        }
+        inspect.setDisable(busy || !selected);
         audition.setDisable(busy || !selected);
         apply.setDisable(busy || !selected || !editable);
         apply.setText(editable ? "Add to project" : "Editable copy required");
@@ -291,6 +375,14 @@ final class InstrumentCataloguePane extends VBox implements AutoCloseable {
         debounce.stop();
         cancelPending();
         worker.shutdownNow();
+    }
+
+    static String sourceLabel(Match match) {
+        var sources = match.variant().occurrences().stream()
+                .map(o -> o.song() == null || o.song().isBlank() ? o.source() : o.song())
+                .distinct().toList();
+        if (sources.isEmpty()) return "";
+        return sources.getFirst() + (sources.size() == 1 ? "" : "  +" + (sources.size() - 1));
     }
 
     private static String rowLabel(Match match) {

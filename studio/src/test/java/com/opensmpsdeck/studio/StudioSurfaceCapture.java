@@ -70,7 +70,7 @@ public final class StudioSurfaceCapture {
         require(ready.await(10, TimeUnit.SECONDS), "JavaFX did not start");
         try {
             launch(null, window ->
-                    run.shot("launch-demo", "Launch", "No arguments · bundled demo", window.scene()));
+                    run.shot("launch-demo", "Launch", "Start page · bundled examples", window.scene()));
             var project = inputs.project() == null ? fixtureProject() : inputs.project();
             launch(project, window -> {
                 arrangement(run, window);
@@ -187,13 +187,7 @@ public final class StudioSurfaceCapture {
             ui(() -> window.openCatalogue(FIXTURE.resolve("catalogue.json")));
             await("catalogue results", () -> !node(scene, "catalogue-results", ListView.class).getItems().isEmpty());
             run.shot("arrangement-catalogue", "Catalogue", "Synthetic FM and PSG results", scene);
-            ui(() -> {
-                var tabs = node(scene, "instrument-catalogue", javafx.scene.Parent.class).lookupAll(".tab-pane").stream()
-                        .filter(TabPane.class::isInstance).map(TabPane.class::cast)
-                        .filter(pane -> pane.getTabs().stream().anyMatch(tab -> tab.getText().equals("Variant")))
-                        .findFirst().orElseThrow();
-                tab(tabs, "Variant");
-            });
+            ui(() -> node(scene, "catalogue-inspect", javafx.scene.control.Button.class).fire());
             run.shot("arrangement-catalogue-variant", "Catalogue", "Selected variant details", scene);
         });
 
@@ -295,7 +289,7 @@ public final class StudioSurfaceCapture {
             ui(() -> scene.getWindow().setHeight(690));
             try {
                 await("compact editor tabs", () -> scene.lookup("#compact-editor-tabs") != null);
-                for (var name : List.of("Arrangement", "Notes")) {
+                for (var name : List.of("Arrangement", "Editor")) {
                     ui(() -> tab(node(scene, "compact-editor-tabs", TabPane.class), name));
                     run.shot(prefix + "-" + slug(name), surface, name + " tab open", scene);
                 }
