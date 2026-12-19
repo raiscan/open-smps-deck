@@ -15,7 +15,8 @@ import wave
 
 TOOL = Path(__file__).resolve().parents[1] / 'visualiser'
 sys.path.insert(0, str(TOOL))
-from signals import CHANNELS, RATE, Event, Part, Scope, load_stems, read_events  # noqa: E402
+from signals import (CHANNELS, RATE, Event, Part, Scope, TrainMotion, closing_pulses,  # noqa: E402
+                     load_stems, read_events)
 
 
 class SignalTest(unittest.TestCase):
@@ -70,6 +71,82 @@ class SignalTest(unittest.TestCase):
                     read_events(path)
             with self.assertRaisesRegex(ValueError, 'Missing isolated'):
                 load_stems(Path(tmp), 1.0, read_events(None))
+
+
+class TrainMotionTest(unittest.TestCase):
+    def test_repeated_chord_slows_into_a_different_final_note(self):
+        # The bass moves, the lead falls away and the drums end early.
+        starts = [2, 2.217, 2.417, 2.64, 2.92, 3.27, 3.69, 4.16, 4.71]
+        events = [Event(1, 1.1, '', 63), Event(2.31, 2.34, 'Hat', None)]
+        for i, t in enumerate(starts[:-1]):
+            for pitch in (52, 55, 31+i):
+                events.append(Event(t, t+.1, '', pitch))
+            if i < 5:
+                events.append(Event(t, t+.1, '', 76))
+        events.append(Event(starts[-1], 6, '', 28))
+        pulses = closing_pulses(reversed(events))
+        self.assertEqual(pulses, starts)
+        travel = TrainMotion(pulses)
+        self.assertEqual(travel(1.5), 1.5)
+        self.assertEqual(travel(6), travel(starts[-1]))
+        # Sample the curve, including both sides of each join. Motion must
+        # never jump, reverse or gain speed again, even with frame jitter.
+        positions = [travel(i/120) for i in range(720)]
+        steps = [b-a for a, b in zip(positions, positions[1:])]
+        self.assertGreaterEqual(min(steps), 0)
+        self.assertTrue(all(b <= a + 1e-12 for a, b in zip(steps, steps[1:])))
+        self.assertAlmostEqual((travel(3.27+.001)-travel(3.27))/.001, 2*.217/(3.69-2.92), places=3)
+        self.assertEqual(travel(3.5), positions[420])
+
+    def test_keep_cruising_without_a_clear_closing_slowdown(self):
+        self.assertEqual(closing_pulses([]), [])
+        self.assertEqual(TrainMotion([])(23.5), 23.5)
+        for times in ([0, .2, .4, .6, .8, 1, 1.2, 1.4],  # steady
+                      [0, .2, .4, .6, .8, 1, 1.2, 3],    # rest
+                      [0, .2, .4, .6, 1, 1.4, 1.8],      # sudden half-time
+                      [0, .2, .45, .8, 1.2, 1.7, 2.3, 2.5]):  # resumes
+            with self.subTest(times=times):
+                self.assertEqual(closing_pulses(Event(t, t+.1, '', p)
+                                                for t in times for p in (52, 59)), [])
+        single = [Event(t, t+.1, '', 61) for t in [0, .2, .42, .66, .98, 1.38, 1.9]]
+        self.assertEqual(closing_pulses(single), [])
+
+
+@unittest.skipUnless(importlib.util.find_spec('cairo'), 'requires Pycairo')
+class RailwayTest(unittest.TestCase):
+    def test_stop_holds_landscape_wheels_and_track_while_steam_keeps_rising(self):
+        from railway import Railway
+        train = Railway(12, TrainMotion([3, 3.2, 3.4, 3.65, 3.95, 4.35, 4.85, 5.45]))
+
+        def frame(t):
+            return bytes(train.frame(t, 0).get_data())
+
+        stopped = frame(5.45)
+        after = frame(7)
+        stride = train.image.get_stride()
+        self.assertEqual(stopped[48*stride:], after[48*stride:])
+        self.assertNotEqual(stopped[80*stride:], frame(4.8)[80*stride:])
+        # Sky and steam still use the recording clock. Check the stack
+        # region alone, away from the twinkling stars.
+        def plume(image):
+            return b''.join(image[y*stride+310*4:y*stride+408*4] for y in range(22, 40))
+
+        self.assertNotEqual(plume(stopped), plume(after))
+        self.assertEqual(frame(5.45), stopped)
+
+    def test_frame_blocks_scenery_down_to_the_axles(self):
+        from railway import locomotive
+        engine = locomotive()
+        engine.flush()
+        pixels = engine.get_data().cast('I')
+        stride = engine.get_stride() // 4
+        # Check opacity independently of the paint colours and wheel angle.
+        for y in range(42, 50):
+            self.assertTrue(all(pixels[y*stride+x] >> 24 == 255 for x in range(8, 182)),
+                            f'gap in the engine frame at row {y}')
+        # Leave clearance under the tender tank and cab steps.
+        for x in (33, 68):
+            self.assertEqual(pixels[55*stride+x] >> 24, 0)
 
 
 @unittest.skipUnless(importlib.util.find_spec('cairo') and shutil.which('ffmpeg')
