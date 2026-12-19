@@ -10,6 +10,7 @@ import com.opensmpsdeck.headless.ReconstructionBranches;
 import com.opensmpsdeck.headless.ReconstructionDescribe;
 import com.opensmpsdeck.headless.ReconstructionEditCommand;
 import com.opensmpsdeck.headless.ReconstructionProposals;
+import com.opensmpsdeck.headless.ReconstructionRepeats;
 import com.opensmpsdeck.headless.ReconstructionReview;
 import com.opensmpsdeck.headless.ReconstructionStages;
 import com.opensmpsdeck.headless.ReconstructionSections;
@@ -345,10 +346,15 @@ final class McpReconstruction {
                 args.get("entries")));
     }
 
-    static JsonObject edit(JsonObject args, ReconstructionStages.Progress progress) throws IOException {
+    private static Path editWork(JsonObject args) throws IOException {
         Path work = McpPaths.directory(string(args, "workDir"));
-        for (String file : FILES) McpPaths.managed(work, file);
+        requireManaged(work);
         McpPaths.managed(work, ReconstructionEditCommand.LOCK);
+        return work;
+    }
+
+    static JsonObject edit(JsonObject args, ReconstructionStages.Progress progress) throws IOException {
+        Path work = editWork(args);
         if (args.has("edit") && args.has("edits")) throw new IllegalArgumentException("Choose edit or edits");
         boolean propose = args.has("propose") && args.get("propose").getAsBoolean();
         String action = args.has("action") ? string(args, "action") : propose ? "add" : "list";
@@ -382,6 +388,15 @@ final class McpReconstruction {
             result = failure.response();
         }
         return !verbose && !rerun && result.has("results") && (dryRun || edit != null && edit.isJsonArray()) ? ReconstructionEditCommand.compact(result) : result;
+    }
+
+    static JsonObject repeats(JsonObject args) throws IOException {
+        var report = ReconstructionRepeats.review(editWork(args), args.get("part").getAsBigDecimal().intValueExact(),
+                args.has("bars") ? args.get("bars").getAsBigDecimal().intValueExact() : ReconstructionRepeats.DEFAULT_BARS,
+                optional(args, "fromBar"), optional(args, "toBar"),
+                args.has("limit") ? args.get("limit").getAsBigDecimal().intValueExact() : ReconstructionRepeats.DEFAULT_LIMIT,
+                flag(args, "propose"));
+        return !args.has("json") || flag(args, "json") ? report : object(Map.of("text", ReconstructionRepeats.text(report)));
     }
 
     static JsonObject vibratoReview(JsonObject args) throws IOException {

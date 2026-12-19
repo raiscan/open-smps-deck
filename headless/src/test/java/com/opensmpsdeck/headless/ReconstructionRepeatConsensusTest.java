@@ -164,6 +164,20 @@ class ReconstructionRepeatConsensusTest {
         assertTrue(ReconstructionReview.revision(work).entries().isEmpty());
     }
 
+    @Test void reviewDetectsStaleFillEvenWhenTheJournalReusesTheSamePolicyId() throws Exception {
+        var catalogue = directory.resolve("catalogue.json");
+        ReconstructionEditsTest.writeAudio(catalogue, directory.resolve("probe.wav"), true);
+        var work = Files.createDirectory(directory.resolve("work"));
+        ReconstructionArtifacts.write(work.resolve("score.json"), fixture(catalogue));
+        ReconstructionReview.parse(journal("high", "on")).write(work);
+        ReconstructionStages.runForReview("run", new String[]{"--from", "structure", work.toString()}, (d, t, m) -> {});
+        ReconstructionRepeats.review(work, 0, 1, null, null, 4, false);
+        ReconstructionReview.parse(journal("off", "on")).write(work);
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> ReconstructionRepeats.review(work, 0, 1, null, null, 4, true));
+        assertTrue(error.getMessage().contains("rebuild from structure"), error::getMessage);
+    }
+
     @Test void strictCanClaimAPatternLaneFromAnotherPartsOptionalOctave() {
         var role = ReconstructionRoles.Role.harmony;
         var notes = List.of(

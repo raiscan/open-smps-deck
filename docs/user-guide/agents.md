@@ -299,8 +299,7 @@ preset uses unsupported features. Incompatible commands or envelopes are
 reported with the target driver's error. For portable and mod output,
 `project_export` defaults its `driver` to the project's target.
 
-The packaged server exposes **35 tools** through `tools/list`. Use the
-returned schemas for optional fields and types.
+Use `tools/list` to check the tools, optional fields and types in your build.
 
 | Task | Tools |
 | --- | --- |
@@ -309,6 +308,7 @@ returned schemas for optional fields and types.
 | Inspect evidence | `reconstruct_describe`, `reconstruct_view`, `reconstruct_trace`, `reconstruct_trace_diff`, `artifact_read` |
 | Manage musical intent | `reconstruct_edit`, `reconstruct_voices`, `reconstruct_sections`, `reconstruct_plan_template`, `artifact_write` |
 | Review a vocal lead | `reconstruct_vocal_review` |
+| Compare a repeated part | `reconstruct_repeats` |
 | Audition and compare | `reconstruct_audition`, `render_clip`, `render_compare`, `catalog_search`, `catalog_audition`, `catalog_match_fm` (catalogue tools accept optional `target`) |
 | Track project feedback | `reference_add`, `notes_list`, `notes_add`, `notes_resolve` |
 | Test in game | `rom_list`, `rom_set`, `rom_patch` |
@@ -321,11 +321,28 @@ changes. `render_clip` remains available for an excerpt of an existing
 project, with project-time `start` and `end` and optional `solo` or `mute`
 lanes. Use `render_compare` for a reconstruction against its aligned source.
 
+### Check a quiet or missing attack
+
+Trace the part around the suspect beat. If an attack already exists, follow
+its gate and lane through allocation. If it is missing, call
+`reconstruct_repeats` with `workDir`, the integer `part` and `bars`. Start
+with two bars. To test a particular hypothesis, add `"fromBar":"b5"` and
+`"toBar":"b13"` using the actual IDs from `structure.json`. The first
+pass supplies the candidate notes. Only the second can receive proposals.
+
+Check `bestMatch` and the surrounding notes. Compare the isolated stem at
+`donorSourceStart` and `sourceStart`, then the chip at `projectStart`.
+A lightly played note can have a clear local rise under a loud neighbour.
+Preserve a different ending, a held note or a rest. Use `propose: true`
+only after reviewing the displayed gaps. This saves pending edits even
+for eligible score-only or inconclusive rows. Audition and decide each
+one before rebuilding. [CLI examples and report fields](../../headless/README.md#check-for-missing-notes-on-a-repeat)
+
 ### Set repeat sensitivity by stem
 
 Use the part IDs from `reconstruct view` or Studio **Roles → Part repeats**.
-For a track with Brains-like bass and backing synth gaps, propose the settings
-as one edit batch. In Brains the bass is part 1 and the backing synth is part 3.
+For recurring gaps across several passes, propose the settings as one
+edit batch. This example uses bass part 1 and backing synth part 3.
 
 ```json
 [

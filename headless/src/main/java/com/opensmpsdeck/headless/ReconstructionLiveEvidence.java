@@ -83,6 +83,18 @@ final class ReconstructionLiveEvidence {
         if (cache != null && !cache.current()) throw new ReconstructionReview.Changed();
     }
 
+    /** A one-shot check for reviews that collect evidence outside the journal lock. */
+    static ReconstructionReview.Check unchanged(Path... files) throws IOException {
+        var before = new HashMap<Path, Stamp>();
+        for (var file : files) before.put(file, Files.notExists(file) ? null : Stamp.read(file));
+        return () -> {
+            for (var file : before.keySet()) {
+                var now = Files.notExists(file) ? null : Stamp.read(file);
+                if (!java.util.Objects.equals(before.get(file), now)) throw new ReconstructionReview.Changed();
+            }
+        };
+    }
+
     private boolean current() throws IOException {
         for (var entry : stamps.entrySet()) {
             if (Files.notExists(entry.getKey()) || !entry.getValue().equals(Stamp.read(entry.getKey()))) return false;

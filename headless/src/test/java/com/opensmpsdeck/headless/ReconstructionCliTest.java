@@ -23,6 +23,25 @@ import static org.junit.jupiter.api.Assertions.*;
 class ReconstructionCliTest {
     @TempDir Path directory;
 
+    @Test void repeatsRejectsMissingDuplicateAndUnsupportedOptionsBeforeProposing() {
+        var invalid = java.util.Map.of(
+                "--propose", "requires --part",
+                "--part", "Missing value for --part",
+                "--part 0 --bars --propose", "Missing value for --bars",
+                "--part 0 --limit 1.5", "Expected an integer for --limit",
+                "--part 0 --part 1", "Duplicate option --part",
+                "--part 0 --propose --propose", "Duplicate option --propose",
+                "--part 0 --apply", "Unknown repeats option --apply");
+        invalid.forEach((options, expected) -> {
+            var args = new java.util.ArrayList<>(List.of("reconstruct", "repeats", directory.toString()));
+            args.addAll(List.of(options.split(" ")));
+            var errors = new ByteArrayOutputStream();
+            assertEquals(2, Main.run(args.toArray(String[]::new), System.out, new PrintStream(errors)), options);
+            assertTrue(errors.toString().contains(expected), errors::toString);
+        });
+        assertFalse(Files.exists(directory.resolve("edits.json")));
+    }
+
     @Test void rendersAnEditableArrangementAndAccountsForPolyphonyAndDuration() throws Exception {
         var builder = new InstrumentCatalogue.Builder();
         var patch = DemoProject.create().voices().getFirst();
