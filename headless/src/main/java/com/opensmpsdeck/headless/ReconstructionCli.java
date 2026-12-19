@@ -146,6 +146,8 @@ final class ReconstructionCli {
         out.println("       reconstruct rerun WORK_DIR NEW_WORK_DIR [--target s1|s2|s3k|candescence] [--search DIR ...] [--keep-voicing] [--overwrite-detached]");
         out.println("       reconstruct plan-template WORK_DIR [--out FILE]");
         out.println("       reconstruct sections WORK_DIR | sections add|set|remove|rename WORK_DIR JSON");
+        out.println("       reconstruct repeats WORK_DIR --part N [--bars N] [--from-bar ID --to-bar ID] [--limit N] [--json] [--propose]");
+        out.println("           Scan one part for missing notes, or check --to-bar against --from-bar. Only --propose saves edits for review.");
         out.println("       reconstruct vibrato-review WORK_DIR [--part ID] [--propose]");
         out.println("       reconstruct voice-switches WORK_DIR [--part ID] [--min-run SECONDS] [--figures] [--labels] [--propose | --apply]");
         out.println("       reconstruct voice-regime WORK_DIR");
@@ -206,6 +208,10 @@ final class ReconstructionCli {
         }
         if (args.length >= 2 && args[1].equals("voice-regime")) {
             VoiceRegime.cli(java.util.Arrays.copyOfRange(args, 2, args.length), out);
+            return;
+        }
+        if (args.length >= 2 && args[1].equals("repeats")) {
+            repeats(args, out);
             return;
         }
         if (args.length >= 2 && args[1].equals("vibrato-review")) {
@@ -288,6 +294,47 @@ final class ReconstructionCli {
         var transcription = ReconstructionStages.transcribe(midi, reference, options, true);
         assembleLegacy(midi, reference, index, target, options, transcription, out);
         ProjectProvenance.printWarnings(ReconstructionStages.packageWarnings(target), err);
+    }
+
+    private static void repeats(String[] args, PrintStream out) throws IOException {
+        if (args.length < 3 || args[2].startsWith("--"))
+            throw new IllegalArgumentException("reconstruct repeats expects WORK_DIR --part N");
+        Integer part = null;
+        int bars = ReconstructionRepeats.DEFAULT_BARS, limit = ReconstructionRepeats.DEFAULT_LIMIT;
+        String fromBar = null, toBar = null;
+        var seen = new java.util.HashSet<String>();
+        for (int i = 3; i < args.length; i++) {
+            String option = args[i];
+            if (!seen.add(option)) throw new IllegalArgumentException("Duplicate option " + option);
+            if (option.equals("--json") || option.equals("--propose")) continue;
+            switch (option) {
+                case "--part" -> part = repeatInteger(args, ++i);
+                case "--bars" -> bars = repeatInteger(args, ++i);
+                case "--limit" -> limit = repeatInteger(args, ++i);
+                case "--from-bar" -> fromBar = repeatValue(args, ++i);
+                case "--to-bar" -> toBar = repeatValue(args, ++i);
+                default -> throw new IllegalArgumentException("Unknown repeats option " + option);
+            }
+        }
+        if (part == null) throw new IllegalArgumentException("reconstruct repeats requires --part N");
+        var report = ReconstructionRepeats.review(Path.of(args[2]), part, bars, fromBar, toBar, limit,
+                seen.contains("--propose"));
+        if (seen.contains("--json")) out.println(report);
+        else out.print(ReconstructionRepeats.text(report));
+    }
+
+    private static String repeatValue(String[] args, int index) {
+        if (index >= args.length || args[index].startsWith("--"))
+            throw new IllegalArgumentException("Missing value for " + args[index - 1]);
+        return args[index];
+    }
+
+    private static int repeatInteger(String[] args, int index) {
+        try {
+            return Integer.parseInt(repeatValue(args, index));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Expected an integer for " + args[index - 1], e);
+        }
     }
 
     private static void assembleLegacy(Path midi, Path reference, Path index, Path target,

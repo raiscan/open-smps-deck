@@ -28,8 +28,17 @@ import java.util.function.UnaryOperator;
 /** Human editor over exactly the project files external tools edit. */
 public final class StudioWindow implements AutoCloseable {
     private static final int EXTRA_LIFE_ID = 0x2A;
+    private static final javafx.css.PseudoClass SELECTED = javafx.css.PseudoClass.getPseudoClass("selected");
     private final Stage stage;
+    /** Scene root: the global bar, then the open project or the Start page, then the status line. */
+    private final BorderPane shell=new BorderPane();
     private final BorderPane root=new BorderPane();
+    private final StudioExamples examples;
+    private final RecentProjects recent;
+    private final Button startButton=new Button("Start");
+    private Button reloadButton;
+    private StartPage startPage;
+    private Node focusBeforeStart;
     private final Label title=new Label(), fileState=new Label(), status=new Label("Ready"), detail=new Label("Choose a sequence"), linked=new Label();
     private record LibraryItem(String id, String name, String description, boolean group) {}
     private final ListView<LibraryItem> browser=new ListView<>();
@@ -41,6 +50,7 @@ public final class StudioWindow implements AutoCloseable {
     private String libraryGroup;
     private final VBox inspector=new VBox(12);
     private final FlowPane noteInspector=new FlowPane(8,8);
+    private final Label driverStatus = label("YM2612  ·  SN76489", "muted");
     final TimelineView timeline=new TimelineView();
     final PianoRollView piano=new PianoRollView();
     final CommandEditorPane commands=new CommandEditorPane(edit->change(edit),text->status.setText(text));
@@ -53,6 +63,7 @@ public final class StudioWindow implements AutoCloseable {
     private final Tab noteMode=new Tab("Notes"),commandMode=new Tab("Commands"),assetMode=new Tab("Assets");
     private final TabPane assetKinds=new TabPane();
     final InstrumentCataloguePane catalogue=new InstrumentCataloguePane(this::auditionCatalogue,this::applyCatalogue);
+    private StudioExamples.Example previewExample;
     private final Tab catalogueTab=new Tab("Catalogue",catalogue);
     private final Tab nativeBankTab=new Tab("Native bank",nativeBank);
     final NativeArrangementPane nativeArrangement=new NativeArrangementPane(this::showNativeBank, this::chooseEditableCopy);
@@ -84,23 +95,37 @@ public final class StudioWindow implements AutoCloseable {
     private long playbackEpoch;
     private ReconstructionPane reconstruction;
 
+    /** Opens the project at {@code file}, or the Start page when {@code file} is null. */
     public StudioWindow(Stage stage,Path file) throws IOException {
         this(stage, file, javax.sound.sampled.AudioSystem::getSourceDataLine);
     }
 
+    /** Opens on the Start page, with no project. */
+    public StudioWindow(Stage stage) throws IOException {
+        this(stage, (Path) null);
+    }
+
     StudioWindow(Stage stage, Path file, StudioPlayback.LineFactory audioLines) throws IOException {
+        this(stage, file, audioLines, StudioExamples.user(), RecentProjects.user());
+    }
+
+    StudioWindow(Stage stage, Path file, StudioPlayback.LineFactory audioLines, StudioExamples examples,
+                 RecentProjects recent) throws IOException {
         this.stage=stage;
         this.audioLines = audioLines;
+        this.examples = examples;
+        this.recent = recent;
         playback = new StudioPlayback(audioLines);
         build();
         var area=Screen.getPrimary().getVisualBounds();
-        Scene scene=new Scene(root,Math.min(1440,area.getWidth()*.94),Math.min(900,area.getHeight()*.90));
+        Scene scene=new Scene(shell,Math.min(1440,area.getWidth()*.94),Math.min(1000,area.getHeight()*.90));
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("studio.css")).toExternalForm());
         scene.heightProperty().addListener((o,a,b)->adaptHeight(b.doubleValue()));adaptHeight(scene.getHeight());
         stage.setScene(scene);stage.setMinWidth(Math.min(1050,area.getWidth()*.90));stage.setMinHeight(Math.min(700,area.getHeight()*.85));
         scene.addEventFilter(KeyEvent.KEY_PRESSED,this::key);
         stage.setOnCloseRequest(event->{if(!confirmLeave())event.consume();else close();});
-        load(file);
+        if(file==null)showStart(true);
+        else try{load(file);}catch(IOException|RuntimeException failure){close();throw failure;}
     }
     private void showNativeBank(){nativeTabs.getSelectionModel().select(nativeBankTab);}
     void showNotes(){sourceModes.getSelectionModel().select(noteMode);editors.showNotes();}
@@ -117,7 +142,16 @@ public final class StudioWindow implements AutoCloseable {
     void showEnvelopes(){showAssets();assetKinds.getSelectionModel().select(1);}
     void showSamples(){showAssets();assetKinds.getSelectionModel().select(2);}
     private void openSample(String id){showSamples();samples.selectSample(id);}
-    private void adaptHeight(double height){boolean compact=height<700;editors.setCompact(compact);nativeArrangement.setCompact(compact);root.getStyleClass().remove("compact");if(compact)root.getStyleClass().add("compact");}
+    private void adaptHeight(double height) {
+        // Leave space for the piano roll as well as the transport, tabs and note inspector.
+        boolean compact = height < 800;
+        editors.setCompact(compact);
+        nativeArrangement.setCompact(compact);
+        if (compact != shell.getStyleClass().contains("compact")) {
+            if (compact) shell.getStyleClass().add("compact");
+            else shell.getStyleClass().remove("compact");
+        }
+    }
     ProjectDocument document(){return document;}
     Scene scene(){return stage.getScene();}
     ReconstructionPane reconstruction(){return reconstruction;}
@@ -136,39 +170,80 @@ public final class StudioWindow implements AutoCloseable {
         openReconstruction.setId("open-reconstruction");
         var romSettings = button("ROM settings…", () -> RomSettingsDialog.show(stage, RomLibrary.userLibrary(), io));
         romSettings.setId("rom-settings");
-        var fileActions=new FlowPane(8,6,button("New",this::newProject),button("Open…",this::open),romImport,sunoImport,
-                openReconstruction,romSettings,button("Save",this::save),button("Save as…",this::saveAs));
-        fileActions.setPrefWrapLength(720);
+        // Global actions only. Save and Save as… belong to the open project, on its own line.
+        var newButton=button("New",this::newProject);newButton.setTooltip(new Tooltip("Create an empty project file"));
+        var openButton=button("Open…",this::open);openButton.setTooltip(new Tooltip("Open a .smps.json project"));
+        var fileActions=new FlowPane(8,6,newButton,openButton,romImport,sunoImport,openReconstruction,romSettings);
+        fileActions.getStyleClass().add("shell-actions");
+        // Use the bar's free width and wrap only when the window is too narrow for one row.
+        fileActions.setPrefWrapLength(320);
         fileActions.setAlignment(javafx.geometry.Pos.CENTER_RIGHT);
+        HBox.setHgrow(fileActions,Priority.ALWAYS);
         for(Node action:fileActions.getChildren())((Button)action).setMinWidth(Region.USE_PREF_SIZE);
-        HBox top=new HBox(10,brand,label("STUDIO","tag"),spacer(),fileActions);
+        startButton.setId("show-start");
+        startButton.getStyleClass().add("shell-start");
+        startButton.setMinWidth(Region.USE_PREF_SIZE);
+        startButton.setTooltip(new Tooltip("Examples, recent projects and new projects"));
+        startButton.setOnAction(e->showStart(true));
+        Label studioTag=label("STUDIO","tag");studioTag.setMinWidth(Region.USE_PREF_SIZE);
+        HBox top=new HBox(10,brand,studioTag,startButton,fileActions);
+        top.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         top.getStyleClass().add("topbar");
         title.getStyleClass().add("project-title");title.setMinWidth(0);fileState.getStyleClass().add("file-state");
         songSettings=button("Song settings…",this::settings);
         Button export = button("Export…", this::export);
         export.setId("export-project");
         Button playButton=button("▶  Play",this::play),stopButton=button("■  Stop",this::stop);
+        playButton.setId("play-project");stopButton.setId("stop-project");
         playButton.getStyleClass().add("play-action");
-        HBox projectActions=new HBox(8,songSettings,playButton,stopButton,export);
-        projectActions.setMinWidth(Region.USE_PREF_SIZE);
+        playButton.setTooltip(new Tooltip("Play from the playhead (Space)"));
+        stopButton.setTooltip(new Tooltip("Stop playback (Space)"));
+        HBox transportActions=new HBox(8,playButton,stopButton);
+        transportActions.getStyleClass().add("transport");
+        Button saveButton=button("Save",this::save),saveAsButton=button("Save as…",this::saveAs);
+        saveButton.setId("save-project");saveAsButton.setId("save-project-as");
+        saveButton.setTooltip(new Tooltip("Save ("+StudioContextMenu.shortcut("S")+")"));
+        saveAsButton.setTooltip(new Tooltip("Save a copy under a new name and open it"));
+        HBox projectActions=new HBox(8,songSettings,export,saveButton,saveAsButton);
         projectActions.setAlignment(javafx.geometry.Pos.CENTER_RIGHT);
-        for(Node action:projectActions.getChildren()){
-            action.managedProperty().bind(action.visibleProperty());
-            ((Button)action).setMinWidth(Region.USE_PREF_SIZE);
+        for(var group:List.of(transportActions,projectActions)){
+            group.setMinWidth(Region.USE_PREF_SIZE);
+            for(Node action:group.getChildren()){
+                action.managedProperty().bind(action.visibleProperty());
+                ((Button)action).setMinWidth(Region.USE_PREF_SIZE);
+            }
         }
-        HBox projectLine=new HBox(12,title,projectActions);
-        HBox.setHgrow(title,Priority.ALWAYS);
-        title.setMaxWidth(Double.MAX_VALUE);
+        // The transport follows the song's name, where the eye lands first; it no longer
+        // shifts as other project actions appear or disappear.
+        HBox projectLine=new HBox(12,title,transportActions,spacer(),projectActions);
+        title.setMaxWidth(Region.USE_PREF_SIZE);
         projectLine.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         projectLine.getStyleClass().add("projectbar");
-        Button reload=button("Reload file + keep local recovery",this::reload);reload.setId("reload-file");
-        HBox fileLine=new HBox(12,fileState,spacer(),reload);fileLine.getStyleClass().add("filebar");
+        reloadButton=button("Reload with recovery",this::reload);reloadButton.setId("reload-file");
+        reloadButton.setTooltip(new Tooltip("Load the version on disk. Your local edits are saved to a recovery file beside it."));
+        reloadButton.setMinWidth(Region.USE_PREF_SIZE);
+        reloadButton.managedProperty().bind(reloadButton.visibleProperty());
+        reloadButton.setVisible(false);
         var reviewButton = button("Review", () -> showReview(!reviewOpen));
         reviewButton.setId("show-review");
-        fileLine.getChildren().add(1, reviewButton);
+        reviewButton.setMinWidth(Region.USE_PREF_SIZE);
+        reviewButton.setTooltip(new Tooltip("Show or hide reference audio and review notes"));
+        fileState.setMinWidth(0);fileState.setMaxWidth(Double.MAX_VALUE);HBox.setHgrow(fileState,Priority.ALWAYS);
+        HBox fileLine=new HBox(12,fileState,reloadButton,reviewButton);fileLine.getStyleClass().add("filebar");
         review.toolbar.setVisible(false);
         review.toolbar.managedProperty().bind(review.toolbar.visibleProperty());
-        root.setTop(new VBox(top,projectLine,fileLine,review.toolbar));
+        root.setTop(new VBox(projectLine,fileLine,review.toolbar));
+        startPage=new StartPage(new StartPage.Actions(){
+            @Override public void preview(StudioExamples.Example example){togglePreview(example);}
+            @Override public void openExample(StudioExamples.Example example,boolean fresh){StudioWindow.this.openExample(example,fresh);}
+            @Override public void openRecent(Path project){StudioWindow.this.openRecent(project);}
+            @Override public void newProject(){StudioWindow.this.newProject();}
+            @Override public void openProject(){StudioWindow.this.open();}
+            @Override public void back(){showStart(false);}
+        });
+        startPage.setVisible(false);
+        shell.setTop(top);
+        shell.setCenter(new StackPane(root,startPage));
         configureReview();
         browser.setId("sequence-browser");
         browser.setCellFactory(ignored->new ListCell<>(){
@@ -265,7 +340,113 @@ public final class StudioWindow implements AutoCloseable {
         nativeTabs.getTabs().forEach(tab->tab.setClosable(false));
         root.setCenter(arrangementLayout);
         status.getStyleClass().add("status");status.setWrapText(true);
-        HBox bottom=new HBox(12,status,spacer(),label("S3&K  ·  LIVE FILES  ·  NATIVE PLAYBACK","muted"));bottom.getStyleClass().add("statusbar");root.setBottom(bottom);
+        driverStatus.setId("driver-status");
+        HBox bottom=new HBox(12,status,spacer(),driverStatus);bottom.getStyleClass().add("statusbar");shell.setBottom(bottom);
+    }
+
+    /** Shows the Start page, or returns to the open project. Without a project the Start page stays. */
+    void showStart(boolean show){
+        if(!show&&document==null)return;
+        if(show){
+            if(!startPage.isVisible()){
+                var scene=stage.getScene();
+                focusBeforeStart=scene==null?null:scene.getFocusOwner();
+                if(document!=null)stopPlayback();
+            }
+            startPage.showMessage(null);
+            refreshStart();
+            root.setVisible(false);startPage.setVisible(true);startButton.pseudoClassStateChanged(SELECTED,true);
+            if(document==null)stage.setTitle(DeckNames.PRODUCT);
+            if(stage.isShowing())startPage.focusDefault();
+            else{
+                // JavaFX only moves focus inside a showing window, so focus once the window first appears.
+                javafx.event.EventHandler<WindowEvent> first=new javafx.event.EventHandler<>(){
+                    @Override public void handle(WindowEvent event){
+                        stage.removeEventHandler(WindowEvent.WINDOW_SHOWN,this);
+                        if(startShowing())startPage.focusDefault();
+                    }
+                };
+                stage.addEventHandler(WindowEvent.WINDOW_SHOWN,first);
+            }
+        }else{
+            if(!startPage.isVisible())return;
+            if(previewExample!=null)stop();
+            startPage.setVisible(false);root.setVisible(true);startButton.pseudoClassStateChanged(SELECTED,false);
+            startPage.showMessage(null);
+            var previous=focusBeforeStart;focusBeforeStart=null;
+            if(previous!=null&&previous.getScene()==stage.getScene()&&previous.isVisible())previous.requestFocus();
+            else activeTimeline().canvas.requestFocus();
+        }
+    }
+    boolean startShowing(){return startPage.isVisible();}
+    boolean playing(){return playback.playing();}
+    StartPage startPage(){return startPage;}
+    /** Explains why a project could not be opened, on the Start page. */
+    void reportStartProblem(String message){showStart(true);startPage.showMessage(message);}
+    private void refreshStart(){
+        startPage.refresh(examples,recent.entries(),document==null?null:document.path(),
+                document==null?null:document.project().name());
+        startPage.previewing(previewExample);
+    }
+
+    /** Listen to the bundled original without creating a file or changing the open song. */
+    private void togglePreview(StudioExamples.Example example) {
+        boolean wasPlaying = example.equals(previewExample);
+        stop();
+        if (wasPlaying) return;
+        try {
+            var song = StudioExamples.originalProject(example);
+            long epoch = playbackEpoch;
+            previewExample = example;
+            startPage.previewing(example);
+            status.setText("Preparing " + example.name() + "…");
+            playback.play(song, text -> Platform.runLater(() -> {
+                if (closed || epoch != playbackEpoch) return;
+                if (text.startsWith("Playing")) status.setText("Playing " + example.name() + " · bundled original");
+                else {
+                    status.setText(text);
+                    if (text.equals("Playback finished") || text.startsWith("Preview unavailable")) {
+                        previewExample = null;
+                        startPage.previewing(null);
+                    }
+                }
+            }), ignored -> {});
+        } catch (IOException | IllegalArgumentException failure) {
+            stop();
+            startPage.showMessage("Could not play " + example.name() + ". " + failure.getMessage());
+        }
+    }
+
+    private void openExample(StudioExamples.Example example,boolean fresh){
+        Path mine=examples.copy(example);
+        if(!fresh&&isOpen(mine)){showStart(false);return;}
+        if(!confirmLeave())return;
+        boolean existed=!fresh&&Files.exists(mine);
+        try{
+            Path copy=fresh?examples.freshCopy(example):examples.openCopy(example);
+            load(copy);
+            status.setText(fresh?"Opened a new copy of "+example.name()+" · "+copy.getFileName()
+                    :existed?"Opened your copy of "+example.name()
+                    :"Opened a copy of "+example.name()+" · the bundled example stays as it is");
+        }catch(IOException|IllegalArgumentException failure){
+            refreshStart();
+            startPage.showMessage("Could not open "+example.name()+": "+failure.getMessage());
+        }
+    }
+
+    private boolean isOpen(Path path){
+        return document!=null&&document.path().toAbsolutePath().normalize().equals(path.toAbsolutePath().normalize());
+    }
+
+    private void openRecent(Path project){
+        if(isOpen(project)){showStart(false);return;}
+        if(!confirmLeave())return;
+        try{
+            if(openProjectFile(project))status.setText("Opened "+project.getFileName());
+        }catch(IOException|IllegalArgumentException failure){
+            refreshStart();
+            startPage.showMessage("Could not open "+project.getFileName()+": "+failure.getMessage());
+        }
     }
     private void load(Path path) throws IOException {
         ProjectDocument replacement=ProjectDocument.open(path);
@@ -275,6 +456,15 @@ public final class StudioWindow implements AutoCloseable {
         triggers.setSource(null,null);commands.setSource(null,null);nativeBank.setProject(null);
         document=replacement;watcher=replacementWatcher;
         groupPath.clear();libraryGroup=null;
+        // Opening another song should reveal its first bar, even if the previous
+        // project was scrolled to the last hit or left in the asset catalogue.
+        focusBeforeStart = null;
+        sourceModes.getSelectionModel().select(noteMode);
+        nativeTabs.getSelectionModel().selectFirst();
+        editors.showArrangement();
+        timeline.scroll.setHvalue(0);
+        timeline.scroll.setVvalue(0);
+        piano.setSequence(null, null, document.project().ticksPerBeat());
         timeline.selectOnly(null);
         review.resetComposer();
         transport.seconds = 0;
@@ -291,6 +481,8 @@ public final class StudioWindow implements AutoCloseable {
         document.refresh(); // close the open/register race
         selectedClip=null;selectedSequence=document.project().sequences().isEmpty()?null:document.project().sequences().getFirst().id();selectedNote=null;
         history.clear();refreshView();
+        recent.opened(document.path(),document.project().name());
+        showStart(false);
     }
     private void watchChanged(ProjectDocument expected) {
         if(closed)return;
@@ -306,7 +498,10 @@ public final class StudioWindow implements AutoCloseable {
         if(document==null)return;
         title.setText(document.project().name()+(document.dirty()?"  *":""));
         stage.setTitle(document.project().name()+(document.dirty()?" *":"")+" — "+DeckNames.PRODUCT);
-        boolean invalid=document.message().startsWith("Cannot refresh:")||document.message().startsWith("Save failed:");
+        boolean invalid=document.message().startsWith("Cannot refresh:")||document.message().startsWith("Save failed:")
+                ||document.message().startsWith("Cannot reload:");
+        // Recovery is only a decision to make when the file on disk and this window disagree.
+        reloadButton.setVisible(document.conflicted()||invalid);
         fileState.setText((document.conflicted()?"CONFLICT  ·  ":invalid?"INVALID FILE  ·  ":document.dirty()?"UNSAVED  ·  ":"LIVE  ·  ")+document.path().getFileName()+"  —  "+document.message()
                 +(document.project().detachedFromReconstruction()?"  ·  Detached from reconstruction":""));
         fileState.setStyle(document.conflicted()||invalid?"-fx-text-fill: #ffcb77;":"");
@@ -315,6 +510,13 @@ public final class StudioWindow implements AutoCloseable {
         if(document==null)return;
         updating=true;
         StudioProject p=document.project();
+        String driver = switch (p.target()) {
+            case S1 -> "SONIC 1";
+            case S2 -> "SONIC 2";
+            case S3K -> "S3&K";
+            case CANDESCENCE -> "CANDESCENCE";
+        };
+        driverStatus.setText(driver + "  ·  YM2612  ·  SN76489");
         boolean nativeMode=p.nativeProgram()!=null;
         catalogue.setEditable(!nativeMode);
         songSettings.setVisible(!nativeMode);
@@ -367,7 +569,7 @@ public final class StudioWindow implements AutoCloseable {
         voices.setProject(p);envelopes.setProject(p);samples.setProject(p);
         detail.setText(current==null?"NOTE EDITOR":current.name().toUpperCase(Locale.ROOT));
         long uses=GroupArrangement.authoredClips(p).filter(c->c.sequenceId().equals(selectedSequence)).count();
-        linked.setText(current==null?"Double-click to add notes":"Linked source · "+uses+" instance"+(uses==1?"":"s")
+        linked.setText(current==null?"Select a sequence or clip":"Linked source · "+uses+" instance"+(uses==1?"":"s")
                 +(dac?" · DAC one-shots":" · double-click to add notes"));
         refreshInspector();
         for(var node:inspector.getChildren()){if(node instanceof Label l){l.setWrapText(true);l.setMinWidth(0);}if(node instanceof Button b){b.setWrapText(true);b.setMinWidth(0);b.setMaxWidth(Double.MAX_VALUE);}}
@@ -406,7 +608,12 @@ public final class StudioWindow implements AutoCloseable {
     private TextField field(int value,String id){TextField f=new TextField(String.valueOf(value));f.setId(id);f.setPrefColumnCount(5);return f;}
     private void refreshNoteInspector(){
         noteInspector.getChildren().clear();NoteEvent n=source()==null?null:source().notes().stream().filter(x->x.id().equals(selectedNote)).findFirst().orElse(null);
-        if(n==null){noteInspector.getChildren().add(label("Double-click empty piano roll to add a note · drag to move · drag right edge to resize","muted"));return;}
+        if(n==null){
+            String hint=source()==null?"Choose a clip or use + New sequence to start writing."
+                    :"Double-click the piano roll to add a note · drag to move · drag the right edge to resize";
+            noteInspector.getChildren().add(label(hint,"muted"));
+            return;
+        }
         piano.selected=n.id();piano.draw();
         TextField tick=field(n.tick(),"note-tick"),duration=field(n.duration(),"note-duration"),pitch=field(n.pitch(),"note-pitch");
         Button apply=button("Apply note",()->{try{change(p->ProjectEdits.updateNote(p,selectedSequence,new NoteEvent(n.id(),Integer.parseInt(tick.getText()),Integer.parseInt(duration.getText()),Integer.parseInt(pitch.getText()))));}catch(IllegalArgumentException e){error(e);}});apply.setId("apply-note");
@@ -739,11 +946,24 @@ public final class StudioWindow implements AutoCloseable {
     }
 
     private void key(KeyEvent e){
+        if(startShowing()){
+            // The Start page keeps standard focus keys. Save still works; other project shortcuts wait.
+            if(document!=null&&e.getCode()==KeyCode.ESCAPE){showStart(false);e.consume();}
+            else if(document!=null&&e.isShortcutDown()&&e.getCode()==KeyCode.S){save();e.consume();}
+            return;
+        }
         if(e.isShortcutDown()&&e.getCode()==KeyCode.S){save();e.consume();return;}
+        Node focusOwner = stage.getScene().getFocusOwner();
+        if (catalogue.ownsFocus(focusOwner)) {
+            if (e.getCode() == KeyCode.SPACE && !e.isShortcutDown() && catalogue.auditionFocusedResult()) {
+                e.consume();
+                return;
+            }
+            if (e.getCode() == KeyCode.ESCAPE) return;
+        }
         if(e.getCode()==KeyCode.ESCAPE && !groupPath.isEmpty() && document.project().nativeProgram()==null) {
             leaveGroup(groupPath.size()-1);e.consume();return;
         }
-        Node focusOwner = stage.getScene().getFocusOwner();
         if (StudioContextMenu.editingText(e.getTarget()) || StudioContextMenu.editingText(focusOwner)) return;
         if (!e.isShortcutDown() && e.getCode() == KeyCode.R && !review.mode.isShowing() && !review.references.isShowing()) {
             toggleAB();
@@ -1014,10 +1234,14 @@ public final class StudioWindow implements AutoCloseable {
     private void stopPlayback(){
         playbackEpoch++;
         playback.stop();
+        if (previewExample != null) {
+            previewExample = null;
+            startPage.previewing(null);
+        }
         arrangementPlaying = false;
     }
     private void stop(){stopPlayback();status.setText("Stopped");}
-    private boolean save(){try{document.save();refreshStatus();status.setText("Saved "+document.path().getFileName());return true;}catch(IOException|IllegalArgumentException e){error(e);refreshStatus();return false;}}
+    private boolean save(){try{document.save();refreshStatus();recent.renamed(document.path(),document.project().name());status.setText("Saved "+document.path().getFileName());return true;}catch(IOException|IllegalArgumentException e){error(e);refreshStatus();return false;}}
     private void reload(){try{Path recovery=document.reloadKeepingRecovery();stop();history.clear();refreshView();status.setText(recovery==null?"Reloaded file":"Local edits preserved in "+recovery.getFileName());}catch(IOException|IllegalArgumentException e){error(e);refreshStatus();}}
     private void openReconstruction() {
         var chooser = new DirectoryChooser();
@@ -1040,7 +1264,7 @@ public final class StudioWindow implements AutoCloseable {
 
     private void openArrangement(Path work) {
         var source = work.resolve(ReconstructionReview.ARRANGEMENT).toAbsolutePath().normalize();
-        if (!source.equals(document.path())) {
+        if (document == null || !source.equals(document.path())) {
             if (!confirmLeave()) return;
             try {
                 load(source);
@@ -1066,17 +1290,24 @@ public final class StudioWindow implements AutoCloseable {
         if (file == null) return;
         Path path = file.toPath();
         try {
-            var project = ProjectFiles.loadSource(path);
-            try {
-                ProjectFormat.requireResolved(project);
-            } catch (IllegalArgumentException redacted) {
-                ExportDialog.showRedacted(stage, project, path, RomLibrary.userLibrary(), io, status::setText);
-                return;
-            }
-            load(path);
+            openProjectFile(path);
         } catch (IOException | IllegalArgumentException failure) {
-            error(failure);
+            if (startShowing()) startPage.showMessage("Could not open " + path.getFileName() + ": " + failure.getMessage());
+            else error(failure);
         }
+    }
+
+    /** Loads a project into this window, or offers a ROM for a redacted source. Returns whether it loaded. */
+    private boolean openProjectFile(Path path) throws IOException {
+        var project = ProjectFiles.loadSource(path);
+        try {
+            ProjectFormat.requireResolved(project);
+        } catch (IllegalArgumentException redacted) {
+            ExportDialog.showRedacted(stage, project, path, RomLibrary.userLibrary(), io, status::setText);
+            return false;
+        }
+        load(path);
+        return true;
     }
     private void saveAs(){var chooser=chooser("Save a project copy (choose a new file)","json");chooser.setInitialFileName("project-copy.smps.json");var file=chooser.showSaveDialog(stage);if(file!=null)try{ProjectFiles.save(file.toPath(),relocateReview(document.project(),document.path(),file.toPath()),null);load(file.toPath());status.setText("Saved project copy");}catch(IOException|IllegalArgumentException e){error(e);}}
     static StudioProject relocateReview(StudioProject project, Path original, Path destination) {
@@ -1084,7 +1315,7 @@ public final class StudioWindow implements AutoCloseable {
                 reference.label(), AudioReference.pathFor(destination, reference.resolve(original)),
                 reference.offsetSeconds(), reference.gainDb(), reference.role())).toList(), project.notes());
     }
-    private void newProject(){if(!confirmLeave())return;var chooser=chooser("Create a shared project","json");chooser.setInitialFileName("untitled.smps.json");var file=chooser.showSaveDialog(stage);if(file!=null)try{StudioProject demo=DemoProject.create();ProjectFiles.save(file.toPath(),new StudioProject(1,"Untitled","S3K",demo.ticksPerBeat(),demo.tempo(),demo.voices(),List.of(),List.of(), TargetGame.S3K, null),null);selectedClip=null;selectedSequence=null;selectedNote=null;load(file.toPath());}catch(IOException|IllegalArgumentException e){error(e);}}
+    private void newProject(){if(!confirmLeave())return;var chooser=chooser("Create a shared project","json");chooser.setInitialFileName("untitled.smps.json");var file=chooser.showSaveDialog(stage);if(file!=null)try{StudioProject demo=DemoProject.create();ProjectFiles.save(file.toPath(),new StudioProject(1,"Untitled","S3K",demo.ticksPerBeat(),demo.tempo(),demo.voices(),List.of(),List.of(), TargetGame.S3K, null),null);selectedClip=null;selectedSequence=null;selectedNote=null;load(file.toPath());}catch(IOException|IllegalArgumentException e){if(startShowing())startPage.showMessage("Could not create the project: "+e.getMessage());else error(e);}}
     private void chooseEditableCopy() {
         var output = chooser("Save editable copy (choose a new file)", "json");
         output.setInitialFileName("editable-copy.smps.json");
@@ -1267,9 +1498,15 @@ public final class StudioWindow implements AutoCloseable {
     }
 
     private void openSavedProject(Path destination, String message) throws IOException {
+        if (document == null) {
+            // A window still on its first Start page has nothing to keep, so the result opens here.
+            load(destination);
+            status.setText(message);
+            return;
+        }
         // Pending editor drafts belong to the source window, even when its document is clean.
         Stage newStage = new Stage();
-        StudioWindow opened = new StudioWindow(newStage, destination, audioLines);
+        StudioWindow opened = new StudioWindow(newStage, destination, audioLines, examples, recent);
         opened.status.setText(message);
         newStage.show();
     }

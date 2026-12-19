@@ -50,6 +50,7 @@ def main():
                 # dots. Install explicit overrides after xvfb-run's shell, so
                 # Java actually receives glass.gtk.uiScale on every runner.
                 "env", *(f"{key}={value}" for key, value in overrides.items()), "java", *flags,
+                f"-Djava.util.prefs.userRoot={case}", f"-Duser.home={case}",
                 "-cp", classpath, "com.opensmpsdeck.studio.DpiStudioSmoke", expected,
                 str(source), str(screenshots / f"dpi-{name}.png"),
             ], env=env, check=True, timeout=25)

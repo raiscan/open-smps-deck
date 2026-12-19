@@ -1,0 +1,31 @@
+/* Start page only. Colours are the studio.css palette; base text and buttons come from studio.css. */
+.start-page, .start-page > .viewport, .start-centre { -fx-background-color: #101722; }
+.start-column { -fx-padding: 28 32 32 32; }
+.compact .start-column { -fx-padding: 14 20 16 20; -fx-spacing: 12; }
+
+.start-intro { -fx-font-size: 14px; }
+.start-back { -fx-graphic-text-gap: 8; }
+.start-message { -fx-text-fill: #ffcb77; }
+
+.start-panel { -fx-background-color: #172130; -fx-background-radius: 8; -fx-padding: 16; }
+.compact .start-panel { -fx-padding: 12; -fx-spacing: 8; }
+.start-subsection { -fx-padding: 8 0 0 0; }
+.start-footnote { -fx-padding: 4 0 0 0; }
+
+.start-row { -fx-padding: 8 12; -fx-background-radius: 6; }
+.compact .start-row { -fx-padding: 6 10; }
+.start-row-title { -fx-font-size: 14px; }
+.start-kind { -fx-font-size: 11px; -fx-font-weight: bold; }
+.start-copy-state { -fx-text-fill: #8bcab9; }
+.start-copy-state.start-warning { -fx-text-fill: #ffcb77; }
+.start-tag { -fx-font-size: 11px; -fx-padding: 2 7; -fx-background-radius: 4; }
+.start-fresh { -fx-padding: 6 10; -fx-font-size: 12px; }
+.start-action { -fx-padding: 9 12; }
+.start-preview { -fx-pref-width: 42; -fx-padding: 6 8; -fx-background-radius: 6; }
+.start-preview:selected { -fx-background-color: #214e49; -fx-border-color: #61d9b6; }
+
+.start-icon { -fx-background-color: #1c3d38; -fx-background-radius: 6; }
+.start-icon-shape { -fx-fill: #77e4c1; }
+.start-icon-outline { -fx-fill: transparent; -fx-stroke: #77e4c1; -fx-stroke-width: 1.4; }
+.start-icon-line { -fx-fill: transparent; -fx-stroke: #77e4c1; -fx-stroke-width: 1.8; -fx-stroke-line-join: round; -fx-stroke-line-cap: round; }
+.start-glyph .start-icon-shape { -fx-fill: #8bcab9; }

@@ -2,8 +2,10 @@ package com.opensmpsdeck.headless.mcp;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.opensmpsdeck.headless.Main;
 import com.opensmpsdeck.headless.S3kRomImporter;
 import com.opensmpsdeck.headless.ExportRomFixture;
+import com.opensmpsdeck.headless.WaveFile;
 import com.opensmpsdeck.project.DemoProject;
 import com.opensmpsdeck.project.ProjectFiles;
 import com.opensmpsdeck.project.ProjectCompiler;
@@ -15,11 +17,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.sound.midi.MidiEvent;
+import javax.sound.midi.MidiSystem;
+import javax.sound.midi.Sequence;
+import javax.sound.midi.ShortMessage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -88,9 +96,9 @@ class McpServerTest {
         assertEquals("opensmpsdeck", info.get("name").getAsString());
         assertEquals("OpenSMPS-Deck", info.get("title").getAsString());
         var tools = old.getLast().getAsJsonObject("result").getAsJsonArray("tools");
-        assertEquals(41, tools.size());
+        assertEquals(42, tools.size());
         var names = tools.asList().stream().map(tool -> tool.getAsJsonObject().get("name").getAsString()).toList();
-        assertTrue(names.containsAll(List.of("reconstruct_describe", "reconstruct_vocal_review", "reconstruct_vocal_render", "reconstruct_part_render", "reconstruct_trace", "reconstruct_trace_diff",
+        assertTrue(names.containsAll(List.of("reconstruct_describe", "reconstruct_repeats", "reconstruct_vocal_review", "reconstruct_vocal_render", "reconstruct_part_render", "reconstruct_trace", "reconstruct_trace_diff",
                 "reconstruct_branch", "reconstruct_edit", "reconstruct_voices", "reconstruct_sections", "reconstruct_plan_template", "reconstruct_view",
                 "transcribers_list", "separators_list", "separate", "project_export", "reconstruct_rerun", "package_validate", "package_inspect",
                 "rom_list", "rom_set", "rom_patch", "rom_jukebox", "catalog_match_fm")));
@@ -211,6 +219,89 @@ class McpServerTest {
                 "Use only fromPng");
     }
 
+    @Test void repeatsAndCliAgreeOnGapsAndSharePendingProposals() throws Exception {
+        Path midi = directory.resolve("phrase.mid"), wav = directory.resolve("mix.wav");
+        var sequence = new Sequence(Sequence.PPQ, 480);
+        var track = sequence.createTrack();
+        int[] pitches = {60, 62, 64, 67, 65, 69, 71, 72};
+        for (int i = 0; i < pitches.length * 2; i++) {
+            if (i == pitches.length + 2 || i == pitches.length + 5) continue; // The second bar skips E4 and A4.
+            int pitch = pitches[i % pitches.length];
+            track.add(new MidiEvent(new ShortMessage(ShortMessage.NOTE_ON, 0, pitch, 96), i * 240L));
+            track.add(new MidiEvent(new ShortMessage(ShortMessage.NOTE_OFF, 0, pitch, 0), i * 240L + 144));
+        }
+        MidiSystem.write(sequence, 0, midi.toFile());
+        WaveFile.write(wav, 240, sink -> {
+            var silence = new short[1_600];
+            for (int i = 0; i < 240; i++) sink.accept(silence);
+        });
+        Path catalogue = Files.writeString(directory.resolve("index.json"), "{}");
+        String work = directory.resolve("phrase").toString();
+        call("reconstruct_stage", Map.of("workDir", work, "stage", "transcribe",
+                "inputs", Map.of("midi", midi.toString(), "wav", wav.toString(), "catalogue", catalogue.toString()),
+                "options", Map.of("tempo", 120, "noNoteRecovery", true)));
+        call("reconstruct_stage", Map.of("workDir", work, "stage", "structure"));
+        var before = Files.readString(Path.of(work, "score.json"));
+        var defaults = call("reconstruct_repeats", Map.of("workDir", work, "part", 0));
+        assertEquals(2, defaults.get("bars").getAsInt());
+        var command = new ArrayList<>(List.of("reconstruct", "repeats", work, "--part", "0"));
+        assertEquals(defaults, JsonParser.parseString(cli(command, "--json")));
+        var args = new HashMap<String, Object>(Map.of("workDir", work, "part", 0, "bars", 1,
+                "fromBar", "b1", "toBar", "b2", "limit", 1));
+        command.addAll(List.of("--bars", "1", "--from-bar", "b1", "--to-bar", "b2", "--limit", "1"));
+        var report = call("reconstruct_repeats", args);
+        assertEquals(1, report.getAsJsonArray("gaps").size(), report::toString);
+        assertTrue(report.get("truncated").getAsBoolean());
+        assertEquals(64, report.getAsJsonArray("gaps").get(0).getAsJsonObject().get("pitch").getAsInt());
+        assertEquals(0, report.get("proposed").getAsInt());
+        assertEquals(report, JsonParser.parseString(cli(command, "--json")));
+        args.put("json", false);
+        args.put("propose", false);
+        assertEquals(cli(command), call("reconstruct_repeats", args).get("text").getAsString());
+        var reverse = call("reconstruct_repeats", Map.of("workDir", work, "part", 0, "bars", 1,
+                "fromBar", "b2", "toBar", "b1"));
+        assertTrue(reverse.getAsJsonArray("gaps").isEmpty(), reverse::toString);
+        assertFalse(Files.exists(Path.of(work, "edits.json")));
+        args.put("json", true);
+        args.put("propose", true);
+        assertEquals(1, call("reconstruct_repeats", args).get("proposed").getAsInt());
+        var second = JsonParser.parseString(cli(command, "--json", "--propose")).getAsJsonObject();
+        assertEquals(1, second.get("proposed").getAsInt());
+        assertEquals(69, second.getAsJsonArray("gaps").get(0).getAsJsonObject().get("pitch").getAsInt());
+        assertEquals(0, call("reconstruct_repeats", args).get("proposed").getAsInt());
+        var proposals = call("reconstruct_edit", Map.of("workDir", work, "action", "proposals",
+                "op", "insertNote")).getAsJsonArray("proposals");
+        assertEquals(2, proposals.size());
+        for (var row : proposals)
+            assertEquals("proposed", row.getAsJsonObject().getAsJsonObject("edit").get("status").getAsString());
+        assertEquals(before, Files.readString(Path.of(work, "score.json")));
+    }
+
+    private static String cli(List<String> command, String... options) {
+        var args = new ArrayList<>(command);
+        args.addAll(List.of(options));
+        var output = new ByteArrayOutputStream();
+        var errors = new ByteArrayOutputStream();
+        assertEquals(0, Main.run(args.toArray(String[]::new), new PrintStream(output, false, UTF_8),
+                new PrintStream(errors, false, UTF_8)), () -> errors.toString(UTF_8));
+        return output.toString(UTF_8);
+    }
+
+    @Test void repeatsRequiresTypedArgumentsAndRegularJournalFiles() throws Exception {
+        String work = directory.toString();
+        assertToolError("reconstruct_repeats", Map.of("workDir", work), "part: required");
+        assertToolError("reconstruct_repeats", Map.of("workDir", work, "part", 0.5), "expected integer");
+        assertToolError("reconstruct_repeats", Map.of("workDir", work, "part", 0, "propose", "false"), "expected boolean");
+        assertToolError("reconstruct_repeats", Map.of("workDir", work, "part", 0, "apply", true), "unknown argument");
+        var outside = Files.writeString(directory.resolve("other.json"), "{}");
+        for (var name : List.of("edits.json", "proposal-results.json", ".edits.lock")) {
+            var linked = Files.createTempDirectory(directory, "linked");
+            Files.createSymbolicLink(linked.resolve(name), outside);
+            assertToolError("reconstruct_repeats", Map.of("workDir", linked.toString(), "part", 0, "propose", true), "regular file");
+        }
+        assertEquals("{}", Files.readString(outside));
+    }
+
     @Test void invalidArgumentsAndManagedSymlinksAreToolErrors() throws Exception {
         Path score = directory.resolve("outside.json");
         Files.writeString(score, "{}");
@@ -220,6 +311,7 @@ class McpServerTest {
                 "value", Map.of("version", 1)), "regular file");
         assertToolError("artifact_read", Map.of("workDir", work.toString(), "artifact", "../outside"), "one of");
         assertToolError("reconstruct_describe", Map.of("workDir", work.toString()), "regular file");
+        assertToolError("reconstruct_repeats", Map.of("workDir", work.toString(), "part", 0), "regular file");
         assertToolError("reconstruct_trace", Map.of("workDir", work.toString()), "regular file");
         assertToolError("reconstruct_trace_diff", Map.of("oldWorkDir", work.toString(),
                 "newWorkDir", work.toString()), "regular file");

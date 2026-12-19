@@ -1176,6 +1176,57 @@ inline repeated content, positional stopped channels and local FM voices.
 Native envelope semantics outside the bounded profile, FM6/DAC ownership switching and
 arbitrary control flow remain future work.
 
+### Check for missing notes on a repeat
+
+When a riff disappears under a louder part, trace the suspect notes first.
+Check lane allocation and instrument decay for notes that reached the score.
+For absent notes, compare two performances of the same pitched part in a
+completed reconstruction. Use part IDs from the score and complete bar IDs
+from `structure.json`. MIDI and audio-only scores both work.
+
+```sh
+java -jar "$jar" reconstruct repeats "$work" --part 1 --bars 2
+java -jar "$jar" reconstruct repeats "$work" --part 1 --bars 2 --from-bar b5 --to-bar b13 --json
+```
+
+The scan compares disjoint windows in both directions. Supply **both** bar
+IDs to check only for notes in the first passage missing from the second.
+`--bars` accepts 1–16 bars per window (default 2). `--limit` accepts 1–200
+rows (default 24). Narrow a long or dense search with a specific pair.
+The MCP equivalent is `reconstruct_repeats` with `workDir`, `part` and optional
+`bars`, `fromBar`, `toBar`, `limit`, `json` (defaults to true) and `propose`.
+
+- `comparedPairs`, `strongPairs`, `allAttacksMatched` and `bestMatch` distinguish
+  an intact repeat from a search that found no good comparison. A match
+  concerns pitch and onset. Dynamics, gates and timbre can still differ.
+- Each gap reports the donor, destination, matching attacks and both clocks.
+  On a mapped stem, `supported` means the expected pitch rises and persists
+  at both attacks. The target can be far quieter than the donor. Compare
+  `donorDb`, `targetDb` and local `riseDb` when available. `inconclusive` can
+  mean masking, a sustain, a harmonic or a short note. Unmapped parts have
+  score evidence only. These results cannot identify compression as the cause.
+- Rows with a `blockedReason` have no proposal. Check the surrounding music
+  for an intentional rest or variation. A changed or unavailable mapped
+  recording needs restoring before another review. A limited search ranks a
+  bounded set of candidates and reports `truncated` when rows are omitted.
+
+The commands above read the reconstruction without writing. After checking
+the pair, save the displayed eligible rows as pending `insertNote` edits.
+These can include inconclusive or score-only rows. Use an ID printed by
+the first command for the second.
+
+```sh
+java -jar "$jar" reconstruct repeats "$work" --part 1 --bars 2 --from-bar b5 --to-bar b13 --propose
+java -jar "$jar" reconstruct run "$work" --with-proposals --id "$id"
+```
+
+Check the saved preview outcomes. Resolve any missing inputs before
+auditioning the proposed attack. Compare the target with its stem, check
+for stolen lanes, then revise, accept or reject the proposals individually.
+Rebuild from `transcribe` after accepting. The separate part policy below
+can automate recurring patterns with local support across several takes.
+[Matching rules](../docs/architecture/reconstruction-stages.md#reviewing-a-pair-of-repeats)
+
 ### Repeat settings by part
 
 For a pitched audio-only part with a mapped non-vocal stem, add a

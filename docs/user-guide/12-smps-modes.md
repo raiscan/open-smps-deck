@@ -1,66 +1,70 @@
-# SMPS Modes
+# Which SMPS driver am I writing for?
 
-The SMPS mode determines which Sonic game's sound driver your song targets.
+If you’ve clicked **New** or opened *Lantern walk*, you’re writing for
+**Sonic 3 & Knuckles**, usually shortened to **S3K**. If you’re just
+starting out, you can leave it there.
 
-## Overview
+SMPS is a family of sound drivers. The music for two games can use the
+same chips and still be quite different to play back. One fairly important
+example is what happens when you turn the tempo up.
 
-Select the SMPS mode from the **Mode** dropdown in the **Transport Bar**. The mode
-affects tempo interpretation, sequencer behavior (modulation, volume scaling, PSG
-envelopes), and binary export format. Choose the mode that matches your target game
-before you start composing.
+## Try this with Lantern walk
 
-## The Three Modes
+1. Open **Start → Lantern walk**. The inspector shows about **75 BPM**.
+2. Choose **Song settings…** and turn the native tempo delay down from
+   `192` to `176`. Leave **Ticks per beat** at `12` and click **OK**.
+3. Play the tune. It’s quicker! The inspector now reads about **93.8 BPM**.
+   Undo with **Ctrl+Z** or **Cmd+Z**.
 
-| Mode  | Target Game           | Driver     | Tempo Mode | Pointers         |
-|-------|-----------------------|------------|------------|------------------|
-| `S1`  | Sonic 1               | 68k SMPS   | TIMEOUT    | PC-relative      |
-| `S2`  | Sonic 2               | Z80 SMPS   | OVERFLOW2  | Absolute (Z80)   |
-| `S3K` | Sonic 3 & Knuckles    | Z80 SMPS   | OVERFLOW   | Absolute (Z80)   |
+The S3K tempo byte tells the driver how often to *delay* a tick.
+At `192`, 15 ticks go by each second. At `176` it’s 18.75. There are 12
+ticks in a beat in this song, so `18.75 × 60 ÷ 12` gives us 93.75 BPM.
 
-**S1** runs on the 68000 CPU with countdown-based tempo (TIMEOUT). The driver
-extends all track durations by one frame each time the countdown reaches zero,
-and uses PC-relative pointers in the binary.
+Changing **Ticks per beat** changes how Studio counts and draws the beats.
+It leaves the lengths of existing notes alone. To speed up a tune you’ve
+already written, change the tempo.
 
-**S2** runs on the Z80 with accumulator-overflow tempo (OVERFLOW2). A higher
-tempo value produces faster playback. Pointers are absolute Z80 addresses.
+## Driver clocks
 
-**S3K** also runs on the Z80 but uses the original OVERFLOW tempo algorithm,
-where a higher tempo value produces *slower* playback. S3K adds BIT7 volume
-mode, looping PSG envelopes, and hold-based note-on prevention -- making it the
-most capable variant.
+The table uses decimal values and the 60 Hz clock in OpenSMPS-Deck. These
+are averages. Individual ticks still land on driver frames.
 
-## Which Mode to Choose
+| Clock | Native tempo | Ticks per second for tempo `t` | A bigger number plays… |
+| --- | --- | --- | --- |
+| Sonic 1 | 2–255 | `60 × (t − 1) ÷ t` | Faster |
+| Sonic 2 | 1–255 | `60 × t ÷ 256` | Faster |
+| Sonic 3 & Knuckles | 0–255 | `60 × (256 − t) ÷ 256` | Slower |
+| Candescence | 0–255 | Same as S3K | Slower |
 
-- **Composing for a Sonic 1 ROM hack** -- use `S1`.
-- **Composing for a Sonic 2 ROM hack** -- use `S2`.
-- **Composing for a Sonic 3K ROM hack** -- use `S3K`.
-- **General-purpose composition or experimentation** -- use `S3K`. It is the
-  most capable mode and the most widely supported by community tools.
+**Song settings…** tells you which clock you’re editing. An older project
+without a separate `nativeTempo` uses the S3K delay clock. For the exact
+frame calculations, see [TargetClock](../../project-core/src/main/java/com/opensmpsdeck/project/TargetClock.java).
 
-When in doubt, start with `S3K`.
+## What else changes?
 
-## Tempo Behavior
+- **Pitches.** Studio accepts MIDI pitches 12–106 on FM. On PSG the range is
+  45–117 for S3K and 48–116 for Sonic 1 and 2.
+- **Voice volume.** S3K uses flags in each FM voice to decide which operators
+  respond to the channel’s volume. Sonic 1 and 2 use the algorithm to pick
+  the carriers. This matters if you’ve designed a voice that gets brighter
+  as it gets louder.
+- **Envelopes and effects.** The classic drivers have different envelope
+  rules. An S3K modulation envelope, for instance, won’t transfer unchanged.
+  Check the [driver profiles](../../project-core/src/main/java/com/opensmpsdeck/project/TargetProfile.java).
+- **Samples.** A rate byte depends on the driver’s playback routine. Check the
+  pitch and duration on the target you’re using, especially with tuned drums.
 
-Each mode interprets the tempo value differently:
+## Picking a destination
 
-- **TIMEOUT** (`S1`): The tempo value is a countdown timer. When it reaches
-  zero, every track's current note is extended by one frame, then the counter
-  reloads. Lower values produce more frequent extensions (slower playback).
-- **OVERFLOW2** (`S2`): The tempo value is added to an 8-bit accumulator each
-  frame. On overflow, the sequencer advances (ticks). Higher values overflow
-  more often, producing faster playback.
-- **OVERFLOW** (`S3K`): The tempo value is added to an 8-bit accumulator each
-  frame. On overflow, the sequencer *skips* (delays) the tick. Higher values
-  cause more skips, producing slower playback.
+For a [reconstruction](10-importing.md), choose **Target game** before
+building. The project carries that choice through to export. Studio’s
+**Import S3&K…** reads the locked-on game. The other game options in
+**ROM settings…** are useful for testing and export.
 
-Because of these differences, tempo `N` in one mode will not produce the same
-speed in another mode. If you switch a song's SMPS mode, adjust the tempo value
-to compensate.
+Candescence projects keep their own target name and currently use the S3K
+rules. They support portable packages. To try one in game, preview it
+through S3K. OpenGGF mods and disassembly kits use retail game targets.
 
-## Tips
-
-- **S3K is the safest default for new compositions.** It has the richest feature
-  set and is the most common target for community projects.
-- **When importing an SMPS file from a specific game, match the mode to that
-  game.** An S1 `.bin` imported under `S3K` mode will play at the wrong tempo
-  and may misinterpret coordination flags.
+You can [export audio](09-playback-and-export.md) from any of the bundled
+examples without a cartridge. [Test in game](14-test-in-game.md) needs
+your own compatible dump.

@@ -139,6 +139,48 @@ def carriage():
     return surface
 
 
+def undercarriage(c):
+    # A continuous frame blocks the passing skyline above the axles. Step
+    # the lower edge inwards so there is still daylight below the machinery.
+    polygon(c, [(2, 42), (187, 42), (182, 51), (156, 51), (153, 53),
+                (74, 53), (70, 50), (7, 50), (2, 46)], INK)
+    rect(c, 5, 43, 177, 3, BLUE)
+    rect(c, 7, 43, 173, 1, STEEL)
+    # Tender bogies, leaf springs and the tank between them.
+    for x in (6, 37):
+        rect(c, x, 44, 24, 5, INK)
+        rect(c, x+1, 45, 22, 2, STEEL)
+        rect(c, x+7, 47, 10, 1, BLUE)
+        rect(c, x+9, 48, 6, 1, BRASS)
+    rect(c, 29, 45, 9, 8, INK)
+    rect(c, 30, 46, 7, 5, BLUE)
+    rect(c, 30, 46, 7, 1, STEEL)
+    for x in (31, 35):
+        rect(c, x, 46, 1, 5, '617797')
+    # Cab steps and the trailing truck below the firebox.
+    rect(c, 63, 43, 10, 11, INK)
+    for y in (44, 48, 52):
+        rect(c, 64, y, 8, 1, BRASS)
+        rect(c, 64, y+1, 8, 1, BLUE)
+    rect(c, 74, 45, 16, 4, STEEL)
+    rect(c, 85, 46, 6, 4, BLUE)
+    for x in (12, 24, 43, 54, 80, 165, 177):
+        disc(c, x, 50, 5, INK)
+        disc(c, x, 50, 4, STEEL)
+        disc(c, x, 50, 3, BLUE)
+        disc(c, x, 50, 1, GOLD)
+    # Crosshead guides and the banded steam cylinder over the leading truck.
+    for y in (43, 48):
+        rect(c, 153, y, 15, 1, STEEL)
+    rect(c, 166, 42, 15, 7, INK)
+    rect(c, 167, 43, 13, 5, BLUE)
+    rect(c, 167, 43, 13, 2, STEEL)
+    rect(c, 169, 44, 9, 1, '8196aa')
+    for x in (168, 178):
+        rect(c, x, 43, 1, 5, BRASS)
+        rect(c, x, 43, 1, 2, GOLD)
+
+
 def locomotive():
     surface, c = layer(204, 56)
     # Tender, coal and deep red running board.
@@ -156,10 +198,7 @@ def locomotive():
     disc(c, 32, 30, 5, BRASS)
     disc(c, 32, 30, 4, '641f31')
     disc(c, 32, 30, 2, GOLD)
-    for x in (12, 24, 43, 54, 80, 165, 177):
-        disc(c, x, 50, 5, INK)
-        disc(c, x, 50, 3, STEEL)
-        disc(c, x, 50, 1, GOLD)
+    undercarriage(c)
     # Cab.
     rect(c, 66, 8, 33, 36, INK)
     rect(c, 68, 10, 29, 30, '8c3036')
@@ -213,7 +252,8 @@ def locomotive():
 
 
 def driving_wheels(c, x, y, angle):
-    dx, dy = round(5*math.cos(angle)), round(5*math.sin(angle))
+    crank_x, crank_y = 5*math.cos(angle), 5*math.sin(angle)
+    dx, dy = round(crank_x), round(crank_y)
     for i in range(3):
         a = x + i*22
         for r, col in ((10, INK), (9, 'ad5a42'), (8, 'e79d57'), (7, '141729')):
@@ -223,19 +263,31 @@ def driving_wheels(c, x, y, angle):
             u, v = 7*math.cos(theta), 7*math.sin(theta)
             line(c, [(a+.5-u, y+.5-v), (a+.5+u, y+.5+v)], 'b75138', 1.5)
         disc(c, a, y, 2, GOLD)
-    line(c, [(x+23+dx, y+dy), (x+59+dx, y)], 'acb4c6', 3)
+    # Project the 37-pixel connecting rod onto the cylinder axis before
+    # snapping either end to the pixel grid.
+    reach = math.sqrt(37**2 - crank_y**2)
+    slider = x + 22 + round(crank_x + reach)
+    rod = [(x+22+dx+.5, y+dy+.5), (slider+.5, y)]
+    rect(c, slider, y-1, x+67-slider, 2, 'acb4c6')
+    line(c, rod, INK, 4)
+    line(c, rod, 'acb4c6', 2)
+    rect(c, slider-1, y-2, 3, 4, BRASS)
+    rect(c, slider-1, y-2, 3, 1, GOLD)
     rect(c, x+dx, y+dy-1, 45, 3, '72443c')
     rect(c, x+dx, y+dy-1, 45, 1, LAMP)
     for i in range(3):
         disc(c, x+dx+i*22, y+dy, 1, GOLD)
 
 
-def smoke(c, x, y, t):
-    # Older puffs trail behind the train and thin out above the carriages.
+def smoke(c, x, y, t, motion=None):
+    # Puffs age in real time. Each trails by the distance travelled since
+    # emission, leaving a little wind and more vertical lift at a standstill.
+    now = motion(t) if motion else t
     for i in range(21, -1, -1):
         age = i + (t*7.5) % 1
-        a = round(x-7*age)
-        b = round(y - 2.19*age + .068*age**2 + 2*math.sin(1.6*age-t*4))
+        lost = age - 7.5*(now - motion(t - age/7.5)) if now < t else 0
+        a = round(x - 7*age + 6*lost)
+        b = round(y - 2.19*age + .068*age**2 - .65*lost + 2*math.sin(1.6*age-t*4))
         r = round(4+age*.5)
         alpha = .90 * (1-age/22)**1.45
         disc(c, a, b, r, 'b9a1cb', alpha)
@@ -244,7 +296,9 @@ def smoke(c, x, y, t):
 
 
 class Railway:
-    def __init__(self):
+    def __init__(self, duration, motion):
+        self.duration = duration
+        self.motion = motion
         self.sky = sky()
         self.ridges = mountains()
         self.town = village()
@@ -252,8 +306,9 @@ class Railway:
         self.engine = locomotive()
         self.image, self.ctx = layer(640, HEIGHT)
 
-    def frame(self, t, progress, beat):
+    def frame(self, t, beat):
         c = self.ctx
+        travel_time = self.motion(t)
         paste(c, self.sky, 0, 0)
         for i in range(17):
             x, y = (i*209+62) % 640, 19 + (i*71) % 25
@@ -261,27 +316,26 @@ class Railway:
             rect(c, x, y-2, 1, 5, LAMP, a)
             rect(c, x-1, y, 3, 1, LAMP, a)
         for image, speed in ((self.ridges, 3.5), (self.town, 15)):
-            x = -(round(t*speed) % image.get_width())
+            x = -(round(travel_time*speed) % image.get_width())
             paste(c, image, x, 0)
             if x + image.get_width() < 640:
                 paste(c, image, x + image.get_width(), 0)
-        engine_x = round(188 + 105*progress + 8*math.sin(t*.36))
-        rail_speed = 92
-        travel = round(t*rail_speed)
+        engine_x = round(188 + 105*(travel_time/self.duration) + 8*math.sin(travel_time*.36))
+        travel = travel_time * 92
         for x in range(engine_x-128, -129, -128):
             paste(c, self.coach, x, RAIL-43)
         head_x, head_y = engine_x+186, RAIL-26
         polygon(c, [(head_x, head_y), (head_x+119, head_y-17),
                     (head_x+119, head_y+19)], 'ffe484', .14 + beat*.055)
-        smoke(c, engine_x+160, RAIL-53, t)
+        smoke(c, engine_x+160, RAIL-53, t, self.motion)
         paste(c, self.engine, engine_x, RAIL-56)
-        driving_wheels(c, engine_x+100, RAIL-10, (t*rail_speed+engine_x)/10)
+        driving_wheels(c, engine_x+100, RAIL-10, (travel+engine_x)/10)
         glow(c, head_x, head_y, 22+beat*8, 'ffd56d', .7)
         rect(c, head_x-3, head_y-1, 5, 2, 'ffffe7')
         rect(c, 0, RAIL, 640, HEIGHT-RAIL, INK)
         rect(c, 0, RAIL, 640, 1, 'ffc276')
         rect(c, 0, RAIL+2, 640, 2, STEEL)
-        for x in range(-(travel % 16), 640, 16):
+        for x in range(-(round(travel) % 16), 640, 16):
             rect(c, x, RAIL+4, 11, 2, '4b3049')
         rect(c, 0, RAIL+7, 640, 1, '392745')
         return self.image

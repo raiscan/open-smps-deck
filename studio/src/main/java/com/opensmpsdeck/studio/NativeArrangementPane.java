@@ -123,6 +123,9 @@ final class NativeArrangementPane extends VBox implements AutoCloseable {
         select(previousSelection);
         if (source == null) {
             timeline.selected = null;
+            editors.showArrangement();
+            timeline.scroll.setHvalue(0);
+            timeline.scroll.setVvalue(0);
             return;
         }
 

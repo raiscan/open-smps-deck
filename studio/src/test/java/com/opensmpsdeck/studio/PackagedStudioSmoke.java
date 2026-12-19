@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Standalone verifier loaded against the finished desktop JAR, not reactor classes. */
 public final class PackagedStudioSmoke {
     public static void main(String[] args) throws Exception {
+        System.setProperty("java.util.prefs.userRoot", Path.of(args[1]).toAbsolutePath().getParent().toString());
         for(String resource:new String[]{"/stock/s1.json","/stock/s2.json","/stock/s3k.json","/stock/s1-dac-rates.txt",
                 "/stock/s2-dac-rates.txt","/stock/s3k-dac-rates.txt","/spdx-identifiers.txt"})
             if(PackagedStudioSmoke.class.getResource(resource)==null)
