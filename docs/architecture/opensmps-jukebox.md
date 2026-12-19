@@ -99,14 +99,18 @@ hits a limit. Native jumps in the music can play indefinitely.
 
 The standalone Z80 reads ahead while the sample bank is selected. It can
 then serve the DAC between music operations and adjust its wait to stay
-close to the requested sample clock. Heavy patch changes can still delay
-writes. In the busiest PAL test, changing all five FM patches on every
-tick pushed nine drum starts into the following frame. All 24 hits played.
-Spacing those changes two ticks apart kept all the attacks on time.
+close to the requested sample clock. When both updates in a PAL frame
+call for a drum, r5 can play the first attack while it sets up the second
+chord. In the one-tick chord test, all 120 FM attacks, 24 noise restarts
+and 24 drum starts landed in their intended frames. With moving PSG
+parts, changing operator attack rates and the fastest snare all together,
+the busiest frame had just 242 Z80 clocks to spare in the CPU test. Slower
+cartridge reads pushed three starts late in that variation. A new hit
+can still cut the previous drum short.
 
-See the pinned [measurements and limits](https://github.com/raiscan/OpenSMPS-Jukebox/blob/9fb5688540a4539f2f75e16b9d29d56a6890564c/standalone/tests/RESULTS.md)
-and [host protocol](https://github.com/raiscan/OpenSMPS-Jukebox/blob/9fb5688540a4539f2f75e16b9d29d56a6890564c/standalone/spec/host.md).
-You can run the [`--play-rom` check](https://github.com/raiscan/OpenSMPS-Jukebox/blob/9fb5688540a4539f2f75e16b9d29d56a6890564c/standalone/tests/README.md)
+See the pinned [measurements and limits](https://github.com/raiscan/OpenSMPS-Jukebox/blob/f5fbf2c54b6f54d3e9522a1b3710767106416aa6/standalone/tests/RESULTS.md)
+and [host protocol](https://github.com/raiscan/OpenSMPS-Jukebox/blob/f5fbf2c54b6f54d3e9522a1b3710767106416aa6/standalone/spec/host.md).
+You can run the [`--play-rom` check](https://github.com/raiscan/OpenSMPS-Jukebox/blob/f5fbf2c54b6f54d3e9522a1b3710767106416aa6/standalone/tests/README.md)
 on a Deck-built cartridge.
 
 ## Verify or refresh the pin
