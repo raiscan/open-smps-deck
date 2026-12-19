@@ -667,6 +667,14 @@ native bank supports an explicit loop count. VGM captures the full native
 chip-write stream with DAC writes and a loop point when one is found. The
 export runs in the background and reports progress.
 
+Want to hear your song on a Mega Drive? For projects using the S3K rules,
+choose **Mega Drive jukebox ROM (.gen)**. Studio puts the open song,
+including unsaved changes, on a cartridge with the OpenSMPS Z80 driver
+and a scrolling score. You can load the file in an emulator or copy it
+to a flash cart. You don't need to set up a game ROM. The
+[jukebox guide](14-test-in-game.md#build-a-jukebox-rom) covers the controls
+and how to put several songs on one cartridge.
+
 For a driver-ready export choose **Raw S3K SMPS** for an arrangement with
 local voices, or **SMPS package** to keep native bank addresses, envelope
 and DAC bindings, resources and editable source. OpenGGF can use the native

@@ -68,13 +68,23 @@ public final class RomExport {
                 warnings(romDestination != null, bpsDestination != null));
     }
 
+    /** Publish a complete image. Standalone builds have no clean input image. */
+    public static Path writeImage(byte[] image, Path out, Path clean, boolean force) throws IOException {
+        Path destination = destination(out, clean);
+        try (var output = new AtomicRomOutput(destination, force)) {
+            Files.write(output.path(), image);
+            output.publish();
+        }
+        return destination;
+    }
+
     private static Path destination(Path requested, Path clean) throws IOException {
         if (requested == null) return null;
         Path absolute = requested.toAbsolutePath();
         if (absolute.getFileName() == null) throw new IllegalArgumentException("Expected an output file: " + requested);
         Path destination = absolute.getParent().toRealPath().resolve(absolute.getFileName());
-        if (destination.equals(clean)
-                || (Files.exists(destination) && Files.exists(clean) && Files.isSameFile(destination, clean))) {
+        if (clean != null && (destination.equals(clean)
+                || (Files.exists(destination) && Files.exists(clean) && Files.isSameFile(destination, clean)))) {
             throw new IllegalArgumentException("Output would overwrite the clean ROM: " + requested);
         }
         return destination;

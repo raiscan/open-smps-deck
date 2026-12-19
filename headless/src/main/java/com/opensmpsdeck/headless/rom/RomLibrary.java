@@ -52,6 +52,17 @@ public final class RomLibrary {
         return VerifiedRom.read(game, path);
     }
 
+    /** Guard an explicit overwrite without loading any game or verifying its contents. */
+    public void protectConfiguredRom(Path destination) throws IOException {
+        if (!Files.exists(destination)) return;
+        var settings = read();
+        for (RomGame game : RomGame.values()) {
+            Path path = configuredPath(settings, game);
+            if (path != null && Files.exists(path) && Files.isSameFile(path, destination))
+                throw new IllegalArgumentException("Output would overwrite the configured " + game.id() + " ROM");
+        }
+    }
+
     public List<Entry> list() throws IOException {
         JsonObject settings = read();
         var entries = new ArrayList<Entry>();

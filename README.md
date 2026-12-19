@@ -88,6 +88,13 @@ for evidence and frame placement.
 
 The previous tracker is preserved at the `legacy-final` Git tag.
 
+## Play your music on a Mega Drive
+
+Open an S3K song in Studio and choose **Export… → Mega Drive jukebox ROM
+(.gen)**. Load the result in an emulator or on a flash cart. The OpenSMPS
+Z80 player and scrolling note display are included, so you can try it
+without a game ROM. You can also [put a few songs on one cartridge](headless/README.md#build-a-jukebox-rom).
+
 ## License
 
 OpenSMPS-Deck is licensed under the [GNU General Public License v3.0](LICENSE).

@@ -560,6 +560,19 @@ the BPS when sharing, subject to rights on any stock-derived material.
 It requires the same clean ROM to apply. Studio offers **Export… → Test in
 game…** once the ROM verifies. [Test in game guide](../../docs/user-guide/14-test-in-game.md)
 
+For a quick hardware check of S3K music, build a jukebox. This uses the
+bundled OpenSMPS driver and needs self-contained songs. No game ROM is needed.
+
+```sh
+java -jar "$jar" rom-jukebox songs.jukebox.gen a.smps.json b.smps.json
+```
+
+MCP `rom_jukebox` takes absolute `projects` and `out` paths. Omit `rom`
+and `slot` for OpenSMPS. Either field selects the original S3K driver, as
+does `--driver s3k` with a configured library. Keep that build private.
+Check the report's driver, sample counts and provenance warnings. An
+OpenSMPS build can still contain game-derived assets from the input.
+
 ## Lessons from agent trials
 
 - Judge a change by attack, pitch, rhythm, timbre and balance evidence.

@@ -87,6 +87,40 @@ class StudioWindowTest {
         assertTrue(Files.size(output) > 44);
     }
 
+    @Test void exportDialogBuildsAJukeboxFromTheOpenSongWithoutAGameRom() throws Exception {
+        // The saved file contains DemoProject. Export the current in-memory song instead.
+        var project = ProjectFiles.load(Path.of("..", "examples", "lantern-walk.smps.json")).project();
+        var library = new RomLibrary(folder.resolve("empty-library.json"));
+        var output = folder.resolve("lantern.gen");
+        var finished = new CompletableFuture<String>();
+        Platform.runLater(() -> ExportDialog.show(stage, project, file, null, TargetGame.S3K, library,
+                task -> Thread.ofVirtual().start(task), finished::complete, false, null, (chooser, owner) -> {
+                    assertTrue(chooser.getInitialFileName().endsWith(".gen"));
+                    return output.toFile();
+                }));
+        await(() -> dialogPane("export-dialog") != null);
+        fx(() -> {
+            var pane = dialogPane("export-dialog");
+            @SuppressWarnings("unchecked")
+            var formats = (ChoiceBox<Format>) pane.lookup("#export-format");
+            assertTrue(formats.getItems().contains(Format.JUKEBOX));
+            formats.setValue(Format.JUKEBOX);
+            assertFalse(pane.lookup("#export-rom-settings").getParent().isManaged());
+            assertFalse(pane.lookup("#export-loudness").getParent().isManaged());
+            snapshotDialog("export-dialog", ".jukebox.png");
+            var select = pane.getButtonTypes().stream()
+                    .filter(type -> type.getButtonData() == ButtonBar.ButtonData.OK_DONE).findFirst().orElseThrow();
+            assertFalse(pane.lookupButton(select).isDisabled());
+            ((Button) pane.lookupButton(select)).fire();
+            return null;
+        });
+        assertEquals("Exported lantern.gen", finished.get(30, TimeUnit.SECONDS));
+        var image = Files.readAllBytes(output);
+        assertEquals("OSDJ", new String(image, 0x10000, 4, java.nio.charset.StandardCharsets.US_ASCII));
+        assertEquals(project.name(), new String(image, 0x10010, 32, java.nio.charset.StandardCharsets.US_ASCII).trim());
+        assertEquals("OpenSMPS Z80", new String(image, 0x18010, 12, java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
     @Test void exportDialogShowsPackageOptionsAndDriver() throws Exception {
         var library = new RomLibrary(folder.resolve("roms.json"));
         var project = ProjectFiles.load(Path.of("..", "examples", "native-evening-clock.smps.json")).project();
@@ -1069,6 +1103,28 @@ class StudioWindowTest {
         assertEquals(imported.id(),ProjectFiles.load(file).project().sequences().getLast().triggers().getFirst().sampleId());
     }
 
+    @Test void shortDacEditorKeepsWarningsVisibleAndMovesOnlyTheTip() throws Exception {
+        fx(() -> {
+            var editor = new DacTriggerPane(edit -> fail(), error -> fail(error), sample -> fail());
+            var empty = ProjectEdits.addSequence(DemoProject.create(),
+                    new Sequence("drums", "Drums", "DAC", 24, null, 127, List.of()));
+            editor.resize(510, 158);
+            editor.setSource(empty, empty.sequences().getLast());
+            var hint = (Label) editor.lookup("#trigger-hint");
+            assertTrue(hint.isVisible() && hint.isManaged());
+            assertNull(editor.grid.scroll.getTooltip());
+
+            var ready = ProjectEdits.addSample(empty, DacSample.of("kick", "Kick", 12, new byte[]{0, 64}));
+            editor.setSource(ready, ready.sequences().getLast());
+            assertFalse(hint.isVisible() || hint.isManaged());
+            assertEquals(hint.getText(), editor.grid.scroll.getTooltip().getText());
+            editor.resize(510, 300);
+            assertTrue(hint.isVisible() && hint.isManaged());
+            assertNull(editor.grid.scroll.getTooltip());
+            return null;
+        });
+    }
+
     @Test void dacTriggerDraftCannotOverwriteAnAgentChange() throws Exception {
         StudioProject base=ProjectEdits.addSample(DemoProject.create(),
                 DacSample.of("kick","Kick",12,new byte[]{(byte)128,(byte)220}));
@@ -1085,6 +1141,10 @@ class StudioWindowTest {
         await(()->window.document().project().sequences().getLast().triggers().getFirst().tick()==12);
         fx(()->{
             assertEquals("9",((TextField)window.scene().lookup("#trigger-tick")).getText());
+            window.triggers.resize(510, 158);
+            var hint = (Label) window.triggers.lookup("#trigger-hint");
+            assertTrue(hint.isVisible() && hint.isManaged());
+            assertTrue(hint.getText().contains("changed on disk"));
             button("apply-trigger").fire();
             assertFalse(window.document().dirty());
             assertEquals(12,window.document().project().sequences().getLast().triggers().getFirst().tick());

@@ -14,10 +14,21 @@ final class SongLoop {
     private SongLoop() {}
 
     static Rewrite rewrite(byte[] song, int base, int header, SongLayout layout, Iterable<Integer> relocations) {
+        return rewrite(song, base, header, layout, relocations, false);
+    }
+
+    /** The standalone driver leaves unused channels stopped throughout a loop. */
+    static Rewrite rewriteActive(byte[] song, SongLayout layout, Iterable<Integer> relocations) {
+        return rewrite(song, 0, 0, layout, relocations, true);
+    }
+
+    private static Rewrite rewrite(byte[] song, int base, int header, SongLayout layout,
+                                   Iterable<Integer> relocations, boolean skipEmpty) {
         if (u8(song, header + 4) == 0) throw refusal("song uses a zero timing divider");
         var exits = new TreeMap<Integer, Integer>();
         long length = -1;
         for (var stream : layout.streams()) {
+            if (skipEmpty && u8(song, stream.start()) == 0xF2) continue;
             var end = end(song, base, u8(song, header + 4), layout, stream.start());
             if (end.ticks == 0 || (length >= 0 && length != end.ticks))
                 throw refusal("channel durations do not align (%d versus %d ticks)".formatted(length, end.ticks));
@@ -26,7 +37,12 @@ final class SongLoop {
             if (other != null && other != stream.start()) throw refusal("different channels share a final stop");
         }
 
-        byte[] rewritten = new byte[song.length + 2 * exits.size()];
+        if (exits.isEmpty()) throw refusal("no active channels");
+        // A shared F2 may also be the entire program of a silent lane. Give
+        // those lanes a stop of their own so they never follow the new jump.
+        var silent = layout.streams().stream()
+                .filter(stream -> skipEmpty && exits.containsKey(stream.start())).toList();
+        byte[] rewritten = new byte[song.length + 2 * exits.size() + (silent.isEmpty() ? 0 : 1)];
         var operands = new TreeSet<Integer>();
         int to = 0;
         for (int from = 0; from < song.length; from++) {
@@ -44,6 +60,10 @@ final class SongLoop {
             int newOffset = translate(exits, at);
             word(rewritten, newOffset, base + translate(exits, word(song, at) - base));
             operands.add(newOffset);
+        }
+        if (!silent.isEmpty()) {
+            rewritten[to] = (byte) 0xF2;
+            for (var stream : silent) word(rewritten, translate(exits, stream.entry()), base + to);
         }
         return new Rewrite(rewritten, translate(exits, header), operands);
     }

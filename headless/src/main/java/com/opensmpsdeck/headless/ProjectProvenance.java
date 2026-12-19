@@ -83,6 +83,7 @@ public record ProjectProvenance(boolean containsRomDerivedData, boolean contains
 
     public static String warningMessage(String code) {
         return switch (code) {
+            case "JUKEBOX_SCORE_LIMIT" -> "The note display reached its limit. The music can keep playing.";
             case "RETAIL_SONG_DATA" -> "This package contains copyrighted song data from the retail game. "
                     + "It is for personal use and must not be redistributed.";
             case "DERIVED_FROM_RETAIL_SONG" -> "The patch carries only changed bytes from the retail song bank. "

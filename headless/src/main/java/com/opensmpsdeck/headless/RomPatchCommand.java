@@ -71,7 +71,7 @@ final class RomPatchCommand {
         return args[index];
     }
 
-    private static int slot(String value) {
+    static int slot(String value) {
         try {
             return value.regionMatches(true, 0, "0x", 0, 2)
                     ? Integer.parseInt(value.substring(2), 16) : Integer.parseInt(value);

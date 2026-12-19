@@ -1,5 +1,8 @@
 # 14. Test in game
 
+Want a cartridge with just your music on it? [Skip to the jukebox](#build-a-jukebox-rom).
+You won't need a game ROM.
+
 Hear your song through the retail Sonic 1, Sonic 2, or Sonic 3 & Knuckles sound driver. Test in
 game replaces the title-screen music in a copy of your clean cartridge image.
 Start the patched image in a Mega Drive / Genesis emulator or on a flash cart
@@ -101,3 +104,34 @@ slot from the title screen, pass `--slot ID --title-music`. Existing output file
 
 The project verifies playback in emulators only. Users perform real-hardware
 testing on their own equipment.
+
+## Build a jukebox ROM
+
+Open an S3K song in Studio. Choose **Export… → Mega Drive jukebox ROM
+(.gen)**, then **Choose output…**. Pick a new filename and load the
+result in a Mega Drive emulator. The song starts as soon as you turn
+the console on. You'll hear your latest edits even if you haven't saved
+the project yet.
+
+For a menu with several songs, build the [headless JAR](../../headless/README.md)
+and try two of the examples from the repository root.
+
+```sh
+deck_jar=headless/target/opensmpsdeck-headless-0.1.0-SNAPSHOT.jar
+java -jar "$deck_jar" rom-jukebox songs.gen examples/lantern-walk.smps.json \
+  examples/dac-percussion.smps.json --autoplay none
+```
+
+Load `songs.gen` in an emulator or put it on a flash cart. Press A to
+start the first tune and watch the notes scroll past the playhead. Press
+Down to hear the next one. A or C starts it again, Left fades it out,
+B stops and Start returns to the list. Leave off `--autoplay none` to
+start the first song as soon as the console boots.
+
+The default player is OpenSMPS, our Z80 music driver. Your projects need
+to include the sounds they use. Check the music and samples before you
+share a build. If you'd like to hear the same songs on the original S&K
+driver, add `--driver s3k` to use the locked-on ROM in your library.
+That build contains game data and is for personal use only. See the
+[headless guide](../../headless/README.md#build-a-jukebox-rom) for the
+driver options, sample limits and loops.

@@ -82,6 +82,7 @@ public final class Main {
                     StockTable.build(roms, Path.of(args[3]), PackageDriver.supported(options.options().driver()));
                 }
                 case "rom-patch" -> RomPatchCommand.run(args, out, err);
+                case "rom-jukebox" -> JukeboxCommand.run(args, out, err);
                 case "list-rom-songs" -> {
                     requireArguments(args, 2);
                     for (var song : S3kRomImporter.listSongs(Path.of(args[1]))) {
@@ -396,6 +397,7 @@ public final class Main {
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar demo-project OUTPUT.json");
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar list-rom-songs ROM");
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar " + RomPatchCommand.USAGE);
+        out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar " + JukeboxCommand.USAGE);
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar import-rom-song ROM MUSIC_ID OUTPUT.json");
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar copy-arrangement PROJECT.json OUTPUT.json");
         out.println("       java -jar opensmpsdeck-headless-0.1.0-SNAPSHOT.jar validate-project PROJECT.json");
@@ -423,7 +425,7 @@ public final class Main {
         out.println("Previous-project warm-up sets the state restored by a cue. WAV starts at the cue.");
         out.println("N: 1..36000 NTSC presentations, default 120; native projects use previewFrames and arranged DAC projects include their sample tail.");
         out.println("Outputs must not already exist. Projects: strict JSON versions 1–5 with explicit native-bank dependencies.");
-        out.println("       export PROJECT.json|WORK_DIR|PACKAGE.smps.zip OUTPUT --format wav|mp3|vgm|smps|package|portable|mod|disasm");
+        out.println("       export PROJECT.json|WORK_DIR|PACKAGE.smps.zip OUTPUT --format wav|mp3|vgm|smps|package|portable|mod|disasm|jukebox");
         out.println("              Portable/mod: [--driver s1|s2|s3k|candescence] [--speed-up-tempo S3K_BYTE] [--strict-tempo] [--retail-patch]");
         out.println("       export PROJECT OUTPUT --format rom|bps [ROM patch options]");
         out.println("              [--start SEC] [--end SEC] [--fade SEC] [--loops N] [--stems [--zip]]");

@@ -178,7 +178,7 @@ for stem in stems:
         expected = set("""
             transcribers_list separators_list separate reconstruct_import reconstruct_run reconstruct_stage reconstruct_describe reconstruct_plan_template
             reconstruct_audition reconstruct_repeats reconstruct_vibrato_review reconstruct_vocal_review reconstruct_vocal_render reconstruct_part_render reconstruct_trace reconstruct_trace_diff reconstruct_view reconstruct_branch reconstruct_edit reconstruct_sections reconstruct_voices
-            artifact_read artifact_write project_validate project_export reconstruct_rerun package_validate package_inspect rom_patch
+            artifact_read artifact_write project_validate project_export reconstruct_rerun package_validate package_inspect rom_patch rom_jukebox
             render_clip render_compare notes_list notes_add notes_resolve reference_add
             catalog_search catalog_audition catalog_match_fm bench_compare rom_list rom_set
         """.split())
@@ -307,6 +307,16 @@ for stem in stems:
         inspected = rpc.call("package_inspect", package=portable["output"])
         assert inspected["schemaVersion"] == 4 and inspected["package"]["id"] == "smoke"
         assert inspected["source"] is None
+        image = root / "standalone.gen"
+        jukebox = rpc.call("rom_jukebox", projects=[portable["output"]], out=image, autoplay=0)
+        assert jukebox["driver"] == "opensmps" and len(jukebox["songs"]) == 1, jukebox
+        assert jukebox["warnings"] and "derived" in jukebox["warnings"][0], jukebox
+        assert image.read_bytes()[0x10000:0x1000a] == b"OSDJ\x00\x03\x00\x01\xff\xff"
+        single = rpc.call("project_export", workDir=work, output="song.gen", format="jukebox")
+        assert single["format"] == "jukebox" and "ROM_DERIVED_DATA" in single["warnings"], single
+        assert Path(single["output"]).read_bytes()[0x10000:0x1000a] == b"OSDJ\x00\x03\x00\x01\x00\x00"
+        rpc.call("rom_jukebox", projects=[portable["output"]], out=image,
+                 driver="opensmps", slot=37, error="no ROM or music slot")
         kit = rpc.call("project_export", project=work / "portable.smps.zip", output="disasm-kit",
                        format="disasm", dpcmClosed=True)
         assert kit["format"] == "disasm" and "DPCM_CLOSED" in kit["warnings"]

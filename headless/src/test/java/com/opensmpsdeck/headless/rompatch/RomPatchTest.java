@@ -197,7 +197,7 @@ class RomPatchTest {
         for (int i = 0; i < PSG_COUNT; i++) word(driver, PSG_TABLE + 2 * i, 0x13D5 + 2 * i);
         var ram = new LinkedHashMap<Integer, Byte>();
         var edits = new RomEdits(new byte[ROM_SIZE]);
-        var dac = PatchAssets.dac(input, layout, song, driver, new Placement(fragments()), edits, ram);
+        var dac = PatchAssets.dac(input, layout, song, driver, new Placement(fragments()), edits, ram, DAC_BANK);
         assertEquals(0x89, u8(song, 16));
         assertEquals(5, u8(edits.bytes(), dac.getFirst().descriptorOffset()));
         assertEquals((byte) 0x5B, ram.get(DAC_BANKS + 9));

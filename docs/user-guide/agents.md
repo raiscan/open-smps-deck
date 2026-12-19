@@ -311,7 +311,7 @@ Use `tools/list` to check the tools, optional fields and types in your build.
 | Compare a repeated part | `reconstruct_repeats` |
 | Audition and compare | `reconstruct_audition`, `render_clip`, `render_compare`, `catalog_search`, `catalog_audition`, `catalog_match_fm` (catalogue tools accept optional `target`) |
 | Track project feedback | `reference_add`, `notes_list`, `notes_add`, `notes_resolve` |
-| Test in game | `rom_list`, `rom_set`, `rom_patch` |
+| Test in game | `rom_list`, `rom_set`, `rom_patch`, `rom_jukebox` |
 | Validate, export and check regressions | `project_validate`, `project_export`, `package_validate`, `package_inspect`, `bench_compare` |
 
 `artifact_write` is available for validated configuration such as a
@@ -365,6 +365,17 @@ path. The optional fields include `driver` (`s1`, `s2` or `s3k`), `slot`,
 `titleMusic`, `noDemo`, `loop`, and `force`. Read the returned `report` and
 `warnings` before handing off a patch.
 [CLI and MCP options](../../headless/README.md#test-an-arrangement-in-game)
+
+For a single-song OpenSMPS cartridge use `project_export` with
+`format: "jukebox"`. For a menu of songs or a choice of driver, give
+`rom_jukebox` absolute `projects` (menu order)
+and `out` paths. The default `opensmps` driver needs no game ROM. Use
+`driver: "s3k"` for the original player in a configured locked-on ROM.
+Supplying `rom` or `slot` also selects S3K and makes the build personal
+use only. Leave these fields out for OpenSMPS. Set `autoplay` to the song
+number or `0` to wait at the menu. The other options are `loop` and `force`.
+Check the reported driver, bank usage and warnings before sharing a build.
+[Jukebox options](../../headless/README.md#build-a-jukebox-rom)
 
 See the [agent skill](../../skills/opensmpsdeck/SKILL.md) for CLI and Studio
 equivalents, the [stage guide](../architecture/reconstruction-stages.md)

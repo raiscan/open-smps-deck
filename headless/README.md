@@ -407,6 +407,85 @@ and the layouts for [S1](../docs/architecture/s1-rom-patch.md),
 [S2](../docs/architecture/s2-rom-patch.md) and
 [S3K](../docs/architecture/s3k-rom-patch.md).
 
+## Build a jukebox ROM
+
+You can put a few songs on one cartridge and try them in a Mega Drive
+emulator or on a flash cart. The default player is **OpenSMPS**. The JAR
+includes the 68000 menu and Z80 music driver, so you can try this from the
+repository root with no game ROM, Python or assembler.
+
+For one song, choose **Export… → Mega Drive jukebox ROM (.gen)** in
+Studio or run the first command below. The second puts two songs on a
+cartridge and waits for you to pick one.
+
+```sh
+deck_jar=headless/target/opensmpsdeck-headless-0.1.0-SNAPSHOT.jar
+java -jar "$deck_jar" export examples/lantern-walk.smps.json lantern.gen --format jukebox
+java -jar "$deck_jar" rom-jukebox my-songs.gen \
+  examples/lantern-walk.smps.json examples/dac-percussion.smps.json --autoplay none
+```
+
+Open `my-songs.gen` in the emulator. Press A to start *Lantern walk* and
+Down to hear the drum example. The ROM plays the song from its own music
+banks. The notes on screen come from a separate score, so they don't cost
+the Z80 any playing time.
+
+### Pick the player
+
+| Options | What goes into the cartridge |
+| --- | --- |
+| None, or `--driver opensmps` | The bundled OpenSMPS player, even with a ROM library set up |
+| `--driver s3k` | The original driver and banks from the locked-on S3K ROM in your library |
+| `--rom PATH` or `--slot ID` | The S3K player. Use the specified ROM or the library, with music ID `0x25` by default |
+
+`--driver opensmps` rejects `--rom` and `--slot`. Deck reports a missing
+instrument or an unsupported command instead of switching players. A
+library entry alone never selects the original driver.
+
+```sh
+java -jar "$deck_jar" rom-jukebox original.gen song.smps.json --rom "$S3K_ROM"
+java -jar "$deck_jar" rom-jukebox selection.gen song.smps.json chorus.smps.zip --autoplay 2
+```
+
+Use S3K projects or packages, including self-contained portable packages.
+For OpenSMPS the FM voices, envelopes and drums must be available in the
+input. Each song has 32 KiB for the music, patches and directories. Each
+unsigned 8-bit PCM sample must fit in one 32 KiB bank. Identical sample
+data can be shared between songs, including hits at different rates. The
+whole image can grow to 4 MiB.
+
+The S3K build is always 4 MiB. Each song with custom samples has a separate
+32 KiB DAC bank. This build **includes game data. Keep it private.** The
+OpenSMPS build includes the software licence. Check the rights to the music,
+instruments and samples separately before sharing a ROM. The report passes
+on any provenance warnings that came with the music.
+
+### Song list and playback
+
+- Give up to 99 songs in menu order. `--autoplay N` starts at song N, counting
+  from 1. The first song starts by default. `--autoplay none` waits on the menu.
+- Up and Down select a song. A, C or Start plays it. In the scrolling note
+  view, Up and Down change songs, A or C restarts, and Start returns to the list.
+  B stops. Left fades with the selected driver's own fade.
+- A loop already written into a song plays as written. Use `--loop` for
+  finite songs with matching channel lengths. OpenSMPS leaves empty lanes
+  silent. A tempo change or a lane with a different length can prevent a
+  safe rewrite. The note display has its own limit. The music can carry on
+  when it runs out of notes to draw.
+- Pick a separate output file. `--force` lets Deck replace an earlier output.
+
+The JSON report identifies the player and lists the songs in order. For
+OpenSMPS it includes the upstream revision, program hashes, occupied space
+in each bank, unique sample count and display lengths. For S3K it lists
+the slot, DAC and envelope mappings and any approximations.
+
+In MCP, use `project_export` with `format: "jukebox"` for one song.
+`rom_jukebox` takes absolute `projects` (an array) and `out`. Optional
+fields are `driver` (`opensmps` or `s3k`), `rom`, `slot`, `autoplay` (song
+number, `0` for none), `loop` and `force`. See the
+[OpenSMPS layout](../docs/architecture/opensmps-jukebox.md) and
+[S3K layout](../docs/architecture/s3k-jukebox.md).
+
 ## External stem separation
 
 Start with a local WAV or MP3 to build an S3K arrangement without MIDI.
