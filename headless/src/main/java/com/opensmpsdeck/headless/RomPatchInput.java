@@ -47,8 +47,12 @@ record RomPatchInput(RomGame game, Song song) {
                 throw new IllegalArgumentException(game.id() + ": native v5 banks are S3K-only. Export an editable arrangement.");
             return new RomPatchInput(game, (clean, options) -> compileClassic(game, project, clean, options));
         }
+        return s3k(compileS3k(project));
+    }
+
+    private static S3kRomTarget.Song compileS3k(StudioProject project) {
         try {
-            return s3k(new S3kRomTarget.Song(ProjectCompiler.compileWithAssets(project), List.of()));
+            return new S3kRomTarget.Song(ProjectCompiler.compileWithAssets(project), List.of());
         } catch (IllegalArgumentException failure) {
             var limit = ProjectCompiler.BankLimitException.from(failure);
             if (limit == null) throw failure;
@@ -85,48 +89,86 @@ record RomPatchInput(RomGame game, Song song) {
         return new RomPatchInput(RomGame.S3K, (clean, options) -> S3kRomTarget.TARGET.patch(clean, song, options.s3k()));
     }
 
+    /** An S3K song with the title the jukebox shows for it. */
+    record S3kSong(String title, S3kRomTarget.Song song) {}
+
     static RomPatchInput load(Path path, RomGame driver) throws IOException {
-        if (!path.getFileName().toString().endsWith(".smps.zip")) {
-            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
-                throw new IOException("Expected a regular project file: " + path);
-            try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-                var source = StandardCharsets.UTF_8.newDecoder()
-                        .decode(ByteBuffer.wrap(ProjectFiles.readSource(input))).toString();
-                return compile(readProject(source), driver);
-            }
-        }
+        if (!isPackage(path)) return compile(readProjectFile(path), driver);
         try (var zip = new ZipFile(path.toFile())) {
-            var manifest = JsonParser.parseString(new String(entry(zip, "manifest.json", 1024 * 1024),
-                    StandardCharsets.UTF_8)).getAsJsonObject();
+            var manifest = packageManifest(zip);
             var game = checkDriver(manifest);
             if (driver != null && game != driver)
                 throw new IllegalArgumentException("Package driver " + game.id() + " does not match requested " + driver.id());
             if (game != RomGame.S3K) return loadClassic(game, PortablePackageReader.read(path));
-            if (!manifest.has("track") || !manifest.has("source")) {
-                throw new IllegalArgumentException("Test in game requires a legacy SMPS package with track and source entries. "
-                        + "Export from the original project instead.");
-            }
-            // The legacy archive's native bytecode is authoritative across compiler versions.
-            // Its source project supplies the asset bindings.
-            var trackRef = manifest.getAsJsonObject("track");
-            byte[] track = checked(zip, trackRef, ProjectCompiler.MAX_BANK_BYTES);
-            byte[] source = checked(zip, manifest.getAsJsonObject("source"), 16 * 1024 * 1024);
-            var project = readProject(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(source)).toString());
-            var nativeProgram = project.nativeProgram();
-            if (manifest.get("bankBase").getAsInt() != (nativeProgram == null ? 0 : nativeProgram.bankBase()))
-                throw new IllegalArgumentException("Package track and source have different bank bases");
-            var offsets = manifest.has("relocations") ? manifest.getAsJsonArray("relocations")
-                    : trackRef.getAsJsonArray("relocations");
-            var relocations = offsets == null ? List.<Integer>of()
-                    : offsets.asList().stream().map(value -> value.getAsBigDecimal().intValueExact()).toList();
-            var compiled = new CompiledProject(track, project.envelopes(), project.samples(),
-                    nativeProgram == null ? null : nativeProgram.withBank(track),
-                    nativeProgram == null ? List.of() : project.voices());
-            return s3k(new S3kRomTarget.Song(compiled, relocations));
+            return s3k(legacyS3k(zip, manifest).song());
         } catch (JsonParseException | IllegalStateException | NullPointerException | ClassCastException
                  | ArithmeticException malformed) {
             throw new IOException("Invalid SMPS package manifest or source", malformed);
         }
+    }
+
+    /** Loads a project or legacy package for the S3K driver, as Test in game does. */
+    static S3kSong loadS3k(Path path) throws IOException {
+        if (!isPackage(path)) {
+            var project = readProjectFile(path);
+            var game = TestInGame.game(project);
+            if (game != RomGame.S3K)
+                throw new IllegalArgumentException(path.getFileName() + " targets " + game.id() + ". The jukebox plays S3K songs.");
+            return new S3kSong(project.name(), compileS3k(project));
+        }
+        try (var zip = new ZipFile(path.toFile())) {
+            var manifest = packageManifest(zip);
+            var game = checkDriver(manifest);
+            if (game != RomGame.S3K)
+                throw new IllegalArgumentException(path.getFileName() + " is a " + game.id() + " package. The jukebox plays S3K songs.");
+            return legacyS3k(zip, manifest);
+        } catch (JsonParseException | IllegalStateException | NullPointerException | ClassCastException
+                 | ArithmeticException malformed) {
+            throw new IOException("Invalid SMPS package manifest or source", malformed);
+        }
+    }
+
+    private static boolean isPackage(Path path) {
+        return path.getFileName().toString().endsWith(".smps.zip");
+    }
+
+    private static StudioProject readProjectFile(Path path) throws IOException {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Expected a regular project file: " + path);
+        try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+            var source = StandardCharsets.UTF_8.newDecoder()
+                    .decode(ByteBuffer.wrap(ProjectFiles.readSource(input))).toString();
+            return readProject(source);
+        }
+    }
+
+    private static JsonObject packageManifest(ZipFile zip) throws IOException {
+        return JsonParser.parseString(new String(entry(zip, "manifest.json", 1024 * 1024),
+                StandardCharsets.UTF_8)).getAsJsonObject();
+    }
+
+    private static S3kSong legacyS3k(ZipFile zip, JsonObject manifest) throws IOException {
+        if (!manifest.has("track") || !manifest.has("source")) {
+            throw new IllegalArgumentException("Test in game requires a legacy SMPS package with track and source entries. "
+                    + "Export from the original project instead.");
+        }
+        // The legacy archive's native bytecode is authoritative across compiler versions.
+        // Its source project supplies the asset bindings.
+        var trackRef = manifest.getAsJsonObject("track");
+        byte[] track = checked(zip, trackRef, ProjectCompiler.MAX_BANK_BYTES);
+        byte[] source = checked(zip, manifest.getAsJsonObject("source"), 16 * 1024 * 1024);
+        var project = readProject(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(source)).toString());
+        var nativeProgram = project.nativeProgram();
+        if (manifest.get("bankBase").getAsInt() != (nativeProgram == null ? 0 : nativeProgram.bankBase()))
+            throw new IllegalArgumentException("Package track and source have different bank bases");
+        var offsets = manifest.has("relocations") ? manifest.getAsJsonArray("relocations")
+                : trackRef.getAsJsonArray("relocations");
+        var relocations = offsets == null ? List.<Integer>of()
+                : offsets.asList().stream().map(value -> value.getAsBigDecimal().intValueExact()).toList();
+        var compiled = new CompiledProject(track, project.envelopes(), project.samples(),
+                nativeProgram == null ? null : nativeProgram.withBank(track),
+                nativeProgram == null ? List.of() : project.voices());
+        return new S3kSong(project.name(), new S3kRomTarget.Song(compiled, relocations));
     }
 
     private static RomPatchInput loadClassic(RomGame game, PortablePackageReader.Package pkg) {

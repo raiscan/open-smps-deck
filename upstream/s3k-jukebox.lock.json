@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/raiscan/OpenSMPS-Jukebox.git",
+  "branch": "main",
+  "revision": "50ba32bdc635280d9463a7f7707a85180cd860c9",
+  "build": "lua buildJukebox.lua",
+  "output": "Jukebox/jukebox.bin",
+  "resource": "headless/src/main/resources/com/opensmpsdeck/headless/jukebox/frontend.bin",
+  "sha256": "4c1bf2a3d854fb41da907924391f33c68635516a40d438210858996541a93a4f",
+  "contract": {
+    "manifest": "0x010000",
+    "manifestSize": "0x8000",
+    "driverImage": "0x018000",
+    "imageEnd": "0x01A000",
+    "manifestVersion": 3
+  }
+}

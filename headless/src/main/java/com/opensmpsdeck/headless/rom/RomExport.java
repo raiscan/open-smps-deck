@@ -68,6 +68,16 @@ public final class RomExport {
                 warnings(romDestination != null, bpsDestination != null));
     }
 
+    /** Publishes a complete image that is not a patch of {@code clean}, such as the jukebox. */
+    public static Path writeImage(byte[] image, Path out, Path clean, boolean force) throws IOException {
+        Path destination = destination(out, clean);
+        try (var output = new AtomicRomOutput(destination, force)) {
+            Files.write(output.path(), image);
+            output.publish();
+        }
+        return destination;
+    }
+
     private static Path destination(Path requested, Path clean) throws IOException {
         if (requested == null) return null;
         Path absolute = requested.toAbsolutePath();

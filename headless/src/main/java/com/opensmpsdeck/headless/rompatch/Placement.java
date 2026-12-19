@@ -58,11 +58,18 @@ final class Placement {
                 placed.add(new Piece(piece, destination));
                 destination += piece.size();
             }
-        } else if (!fit(sorted, gaps.toArray(Span[]::new), placed)) {
+        } else if (!fit(sorted, gaps.toArray(Span[]::new), placed, new int[]{FIT_BUDGET})) {
             return null;
         }
         for (var piece : placed) reserve(piece.romOffset, piece.source.size());
         return new Song(bank, List.copyOf(placed));
+    }
+
+    /** Lowest bank that is entirely free. */
+    int emptyBank() {
+        for (var bank : byBank().entrySet())
+            if (capacity(bank.getValue()) == WINDOW) return bank.getKey();
+        throw new IllegalArgumentException("No empty 32 KB bank is left for the song's DAC samples.");
     }
 
     static IllegalArgumentException oversized(int compiledSize, int capacity) {
@@ -81,7 +88,11 @@ final class Placement {
         return spans.stream().mapToInt(Span::size).sum();
     }
 
-    private static boolean fit(List<Span> pieces, Span[] gaps, List<Piece> result) {
+    /** Backtracking steps per bank; a fragmented bank that needs more is skipped for the next one. */
+    private static final int FIT_BUDGET = 100_000;
+
+    private static boolean fit(List<Span> pieces, Span[] gaps, List<Piece> result, int[] budget) {
+        if (--budget[0] < 0) return false;
         int index = result.size();
         if (index == pieces.size()) return true;
         var piece = pieces.get(index);
@@ -96,7 +107,8 @@ final class Placement {
             lastSize = gap.size();
             result.add(new Piece(piece, gap.start()));
             gaps[i] = new Span(gap.start() + piece.size(), gap.end());
-            if (fit(pieces, gaps, result)) return true;
+            if (fit(pieces, gaps, result, budget)) return true;
+            if (budget[0] < 0) return false;
             result.removeLast();
             gaps[i] = gap;
         }
@@ -114,6 +126,31 @@ final class Placement {
             }
         }
         return best;
+    }
+
+    /** Lowest even address with {@code size} contiguous free bytes, across bank boundaries. */
+    int findContiguous(int size) {
+        var spans = free.stream().sorted(Comparator.comparingInt(Span::start)).toList();
+        int start = -1, end = -1;
+        for (var span : spans) {
+            if (span.start() != end) start = (span.start() + 1) & -2;
+            end = span.end();
+            if (end - start >= size) return start;
+        }
+        return -1;
+    }
+
+    /** Reserves a range that may cross the free spans' bank splits. */
+    void reserveRange(int start, int size) {
+        while (size > 0) {
+            int at = start;
+            var span = free.stream().filter(gap -> gap.start() <= at && at < gap.end()).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Patch allocation overlaps occupied bytes at ROM 0x%06X".formatted(at)));
+            int length = Math.min(size, span.end() - start);
+            reserve(start, length);
+            start += length;
+            size -= length;
+        }
     }
 
     void reserve(int start, int size) {
