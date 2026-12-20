@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/raiscan/OpenSMPS-Jukebox.git",
-  "revision": "f5fbf2c54b6f54d3e9522a1b3710767106416aa6",
+  "revision": "80f4da4b12ceb09710ad39a64b248f073c14561b",
   "build": "python3 tools/verify_jukebox.py PATH_TO_JUKEBOX",
   "manifestVersion": 3,
   "sha256": {
     "opensmps-frontend.bin": "d18860e525880066f99d607aad7deb481ac8d13a07cdd23ba3b2709f311092f5",
-    "opensmps-z80.bin": "b6c50657da14419be04dd514b02de3314db226b2be2bca8aa717105204b894d3",
+    "opensmps-z80.bin": "e07fc23b982ff7e4ebbbad1aa59064da8ab7fae271d3b50eb098649d0b2c1cfa",
     "opensmps-LICENSE.txt": "8cb0d8e5e49ee57b8ecbe4ced61d6be5b2206b47eecd7f5a68287e7e49a1b497"
   }
 }
