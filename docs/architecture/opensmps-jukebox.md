@@ -97,27 +97,35 @@ play command, including two updates every fifth PAL frame. The maximum
 display is 36,000 updates or 32,000 events. The report warns when a score
 hits a limit. Native jumps in the music can play indefinitely.
 
-The Z80 reads ahead while the sample bank is selected and feeds the DAC
-between music operations. In r6 a pitched sample keeps the same clock
-while the Z80 switches from playing the sample to setting up a chord
-and back again. The driver reads the VDP line counter at `7F08h`. The
-jukebox sets up the required 224-line, non-interlaced display with a
-free-running counter.
+The Z80 has one cartridge window. While it's reading the music it
+plays samples from a 256-byte queue. OpenSMPS r7 also feeds the DAC
+partway through held notes and envelope changes. At rates `0A` to
+`1A` the player can read seven bytes while it plays two, so there's
+more in reserve when the next chord comes in. The clock still runs
+from the VDP line counter at `7F08h`. The jukebox uses a 224-line,
+non-interlaced display with the counter free-running.
 
-In the CPU test with five FM patches changing every six ticks, the
-worst timing error over 20 ms of a rate `0C` tone went from 30.83% to
-2.52% on NTSC and from 34.51% to 2.67% on PAL. Very fast samples can
-still waver under heavy load. Stagger the patch changes if you can.
+A sample can last exactly a second and still sound rough halfway
+through. The CPU test measures the gaps between adjacent writes and
+the worst timing error over any 20 ms. Try a tone at rate `0A` with
+three FM patches changing every six ticks. On PAL the longest gap
+fell from 4,302 clocks in r6 to 1,523 in r7. The worst 20 ms error
+fell from 5.83% to 2.67%. Change all five together and that error
+still reaches 6.27%. Stagger the patch changes if you can.
 
 If both updates in a PAL frame call for a drum, the first attack can
-play while the Z80 sets up the second chord. A new hit can still cut
-the previous drum short. The busiest PAL stress case had 1,109 clocks
-left after the last drum start in a frame, falling to 181 with a fixed
-five wait clocks on every cartridge read.
+play while the Z80 sets up the second chord. A new hit still replaces
+the previous one. To keep a cymbal ringing over a snare, include the
+decay in the snare sample or carry it on PSG3. The driver plays the
+bytes you supply and leaves the length of the tail to you.
 
-See the pinned [measurements and limits](https://github.com/raiscan/OpenSMPS-Jukebox/blob/80f4da4b12ceb09710ad39a64b248f073c14561b/standalone/tests/RESULTS.md)
-and [host protocol](https://github.com/raiscan/OpenSMPS-Jukebox/blob/80f4da4b12ceb09710ad39a64b248f073c14561b/standalone/spec/host.md).
-You can run the [`--play-rom` check](https://github.com/raiscan/OpenSMPS-Jukebox/blob/80f4da4b12ceb09710ad39a64b248f073c14561b/standalone/tests/README.md)
+The busiest PAL stress case had 1,049 clocks left after the last drum
+start in the frame, falling to 162 with five wait clocks on every
+cartridge read. These are emulator and CPU test results.
+
+See the pinned [measurements and limits](https://github.com/raiscan/OpenSMPS-Jukebox/blob/a4f6a5370859b2ad1f71fc55bcac716d8b4861fb/standalone/tests/RESULTS.md)
+and [host protocol](https://github.com/raiscan/OpenSMPS-Jukebox/blob/a4f6a5370859b2ad1f71fc55bcac716d8b4861fb/standalone/spec/host.md).
+You can run the [`--play-rom` check](https://github.com/raiscan/OpenSMPS-Jukebox/blob/a4f6a5370859b2ad1f71fc55bcac716d8b4861fb/standalone/tests/README.md)
 on a Deck-built cartridge.
 
 ## Verify or refresh the pin
