@@ -97,20 +97,27 @@ play command, including two updates every fifth PAL frame. The maximum
 display is 36,000 updates or 32,000 events. The report warns when a score
 hits a limit. Native jumps in the music can play indefinitely.
 
-The standalone Z80 reads ahead while the sample bank is selected. It can
-then serve the DAC between music operations and adjust its wait to stay
-close to the requested sample clock. When both updates in a PAL frame
-call for a drum, r5 can play the first attack while it sets up the second
-chord. In the one-tick chord test, all 120 FM attacks, 24 noise restarts
-and 24 drum starts landed in their intended frames. With moving PSG
-parts, changing operator attack rates and the fastest snare all together,
-the busiest frame had just 242 Z80 clocks to spare in the CPU test. Slower
-cartridge reads pushed three starts late in that variation. A new hit
-can still cut the previous drum short.
+The Z80 reads ahead while the sample bank is selected and feeds the DAC
+between music operations. In r6 a pitched sample keeps the same clock
+while the Z80 switches from playing the sample to setting up a chord
+and back again. The driver reads the VDP line counter at `7F08h`. The
+jukebox sets up the required 224-line, non-interlaced display with a
+free-running counter.
 
-See the pinned [measurements and limits](https://github.com/raiscan/OpenSMPS-Jukebox/blob/f5fbf2c54b6f54d3e9522a1b3710767106416aa6/standalone/tests/RESULTS.md)
-and [host protocol](https://github.com/raiscan/OpenSMPS-Jukebox/blob/f5fbf2c54b6f54d3e9522a1b3710767106416aa6/standalone/spec/host.md).
-You can run the [`--play-rom` check](https://github.com/raiscan/OpenSMPS-Jukebox/blob/f5fbf2c54b6f54d3e9522a1b3710767106416aa6/standalone/tests/README.md)
+In the CPU test with five FM patches changing every six ticks, the
+worst timing error over 20 ms of a rate `0C` tone went from 30.83% to
+2.52% on NTSC and from 34.51% to 2.67% on PAL. Very fast samples can
+still waver under heavy load. Stagger the patch changes if you can.
+
+If both updates in a PAL frame call for a drum, the first attack can
+play while the Z80 sets up the second chord. A new hit can still cut
+the previous drum short. The busiest PAL stress case had 1,109 clocks
+left after the last drum start in a frame, falling to 181 with a fixed
+five wait clocks on every cartridge read.
+
+See the pinned [measurements and limits](https://github.com/raiscan/OpenSMPS-Jukebox/blob/80f4da4b12ceb09710ad39a64b248f073c14561b/standalone/tests/RESULTS.md)
+and [host protocol](https://github.com/raiscan/OpenSMPS-Jukebox/blob/80f4da4b12ceb09710ad39a64b248f073c14561b/standalone/spec/host.md).
+You can run the [`--play-rom` check](https://github.com/raiscan/OpenSMPS-Jukebox/blob/80f4da4b12ceb09710ad39a64b248f073c14561b/standalone/tests/README.md)
 on a Deck-built cartridge.
 
 ## Verify or refresh the pin
