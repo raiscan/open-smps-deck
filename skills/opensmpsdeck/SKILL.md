@@ -109,6 +109,14 @@ to choose Basic Pitch, MuScriptor or fusion, and `vocalLead.registerShift`
 to change the default +12 semitones. A configured `bs-roformer`
 separator supplies and snapshots aligned drums when the input has no mapped
 drum stem. Otherwise the CLI warns and fits drums against the mix.
+Keep separator and transcriber configs, environments and model files in
+persistent storage, not temporary folders. `transcribers_list` does not check
+that external transcribers can run, so smoke-test a short excerpt before a
+full import.
+
+Separated stems duck when other instruments play over them. Don't read a
+dip in a stem as a rest or a level change. Check dynamics against the
+aligned full mix.
 
 With MCP, call `separators_list` and `transcribers_list`, then `separate`
 with absolute `input` and new `outputDir`, `separator: "bs-roformer"` and
@@ -148,6 +156,10 @@ Repeat any checked import overrides. The command builds in
 a short excerpt of the mix. The stage work directory must be new. Set
 `work` to that directory for the remaining examples. In Studio, choose
 **Open reconstruction…** and select the stage work directory.
+
+Before rebuilding a song, look in the private data directory for earlier
+arrangements of it. Reuse their accepted voice picks and loop point unless
+the user says otherwise. Keep those choices separate from note fixes.
 
 The stages run in this order.
 
@@ -507,14 +519,18 @@ takes explicit `variants`. For a project-time lane excerpt, use
 `render_clip` with `solo` or use Studio **Solo lane**, **Solo note**,
 loop and **R** to switch between chip and source. Send the human paths,
 split points and the specific cue to listen for before resolving feedback.
+For a quiet or backing part, send one clip with several labelled levels
+instead of guessing a single level.
 Validate the resulting project with `validate-project` or MCP
 `project_validate`.
 [Audition reference](../../headless/README.md#refine-and-audition-voicing)
 
 ## 6. Export or hand off the arrangement
 
-Use `export WORK_DIR OUTPUT --format wav|mp3|vgm|smps|package|portable|mod|disasm` or MCP
-`project_export` with exactly one of `workDir` and `project`. WAV and MP3
+Use `export WORK_DIR OUTPUT --format wav|mp3|vgm|smps|package|portable|mod|disasm|jukebox` or MCP
+`project_export` with exactly one of `workDir` and `project`. `jukebox`
+builds a one-song OpenSMPS cartridge. Use `rom-jukebox` (MCP `rom_jukebox`)
+for several songs or the original S3K driver. WAV and MP3
 support project-second spans, fades and channel stems (`--stems`, optionally
 `--zip`). VGM exports the full chip-write stream. Raw S3K SMPS targets
 a compatible driver with local voices. Use the package for projects with
@@ -572,6 +588,33 @@ and `slot` for OpenSMPS. Either field selects the original S3K driver, as
 does `--driver s3k` with a configured library. Keep that build private.
 Check the report's driver, sample counts and provenance warnings. An
 OpenSMPS build can still contain game-derived assets from the input.
+An S3K build can substitute stock PSG envelopes and encodes custom samples
+as DPCM. Read its DAC and envelope mappings and approximations. Never link a ROM or cartridge in public
+material unless that specific item was cleared.
+
+Each song has one 32 KiB bank for music, patches and directories. Budget
+the whole song before adding flourishes, and give the total with any
+headroom figure. Per-note tuning, volume and pan changes and bend scoops
+on backing layers cost bytes. When they differ between repeats, they also
+stop repeated phrases from being reused.
+
+#### Verify on the cartridge
+
+Some faults show only when the driver plays the song. Capture the ROM in
+an emulator and check it before handoff.
+
+- Check both NTSC and PAL. PAL can cut DAC tails that NTSC plays in full,
+  and it tunes the same pitch data differently.
+- Count what actually played in the capture, not what the score or the
+  on-screen note display requested. Use per-channel audio for audible
+  attacks and releases, and a chip-write log for FM key-offs.
+- Several FM patch changes on one tick can disturb PCM timing. If the
+  capture shows it, stagger the changes. Before moving a patch change into
+  the preceding rest, check that note's release.
+- The DAC has one channel, so each hit cuts the previous tail. Check that
+  tails finish and that joins don't dip. Combine near-simultaneous hits
+  into one sample. Use the DAC for short hits and FM for held pitches.
+- Check at least two passes of a loop.
 
 ## Lessons from agent trials
 
@@ -605,6 +648,16 @@ OpenSMPS build can still contain game-derived assets from the input.
   Check the exported attacks and bank size after the voice changes.
   For custom patches, scan the private project with `catalog scan --rips`
   alongside the ROM, then pass the exact variant ID to `noteVoicing`.
+- Before splitting a lead across patches, look for a unison double a frame
+  or two late and for backing that enters on later passes. Either can
+  sound like the lead changing instrument.
+- Before handoff, go through the whole song section by section, including
+  stereo position, for parts and recurring effects that were not
+  transcribed.
+- When the user reports a problem, analyse your own delivered render at
+  that point before asking for details. For weak drums, compare the chosen
+  sample and any substitutions with the drum stem before suspecting the
+  driver.
 - Check the lead stem role or MIDI assignment in `import.json` before
   correcting the transcription.
 - Prepare short, level-matched A/B clips for review. When audio input is
