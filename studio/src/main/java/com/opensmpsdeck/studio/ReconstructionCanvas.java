@@ -1130,7 +1130,7 @@ final class ReconstructionCanvas extends ViewportCanvas implements AutoCloseable
 
     void movePlayhead(double seconds, boolean follow) {
         playhead = seconds;
-        if (follow && pan == null && (x(seconds) < axis() || x(seconds) > canvas.getWidth())) center(seconds);
+        if (follow && pan == null && noteDrag == null && effect == null && (x(seconds) < axis() || x(seconds) > canvas.getWidth())) center(seconds);
         draw();
     }
 

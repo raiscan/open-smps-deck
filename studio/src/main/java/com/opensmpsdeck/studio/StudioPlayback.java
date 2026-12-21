@@ -101,15 +101,17 @@ final class StudioPlayback implements AutoCloseable {
 
     private final class Song {
         final StudioProject project;
+        final S3kRenderer.ChannelMask mask;
         final Future<CheckpointPlayback> built;
         volatile CachedRevision latest;
         volatile List<CachedRevision> settled = List.of();
         Future<?> baselineWarmup;
         Future<?> editedWarmup;
 
-        Song(StudioProject project) {
+        Song(StudioProject project, S3kRenderer.ChannelMask mask) {
+            this.mask = mask;
             this.project = project;
-            built = renderer.submit(() -> TargetPlayback.prepare(project).checkpoints());
+            built = renderer.submit(() -> TargetPlayback.prepare(project).checkpoints(mask));
             baselineWarmup = warming.submit(() -> {
                 built.get().warmThrough(presentationCount(project));
                 return null;
@@ -149,15 +151,19 @@ final class StudioPlayback implements AutoCloseable {
     }
 
     synchronized void prepareEditable(StudioProject project) {
-        if (editableSong != null && editableSong.project == project) return;
+        prepareEditable(project, S3kRenderer.ChannelMask.NONE);
+    }
+
+    private void prepareEditable(StudioProject project, S3kRenderer.ChannelMask mask) {
+        if (editableSong != null && editableSong.project == project && editableSong.mask.equals(mask)) return;
         if (editableSong != null) editableSong.close();
-        editableSong = project == null ? null : new Song(project);
+        editableSong = project == null ? null : new Song(project, mask);
     }
 
     /** Each handle belongs to one transport run. The playback thread owns its readers. */
     final class LiveStream {
         private record Handoff(CachedRevision revision, CheckpointPlayback.Bookmark bookmark,
-                               long eventNanos, long replayAt, long replayEnd, Runnable settled) {}
+                               long eventNanos, long replayAt, Runnable settled) {}
 
         private final Runnable renderFailed;
         private Song song;
@@ -172,28 +178,36 @@ final class StudioPlayback implements AutoCloseable {
         private boolean closed;
         private volatile long nextFrame;
         private long requestedSeek = -1;
-        private long rangeStart;
+        private int renderLimit = S3kRenderer.MAX_PRESENTATIONS;
+        // Consumed once, when the first audible revision for a gesture is handed off.
+        private long cue = -1;
 
         LiveStream(Runnable renderFailed) { this.renderFailed = renderFailed; }
 
-        synchronized void initialize(Song song, CheckpointPlayback baseline, long initial, long rangeStart) {
+        synchronized void initialize(Song song, CheckpointPlayback baseline, long initial) {
             if (closed) return;
             this.song = song;
             built = new CachedRevision(null, baseline);
             active = built;
             nextFrame = initial;
-            this.rangeStart = rangeStart;
         }
 
         synchronized boolean ready() { return built != null && !closed; }
 
-        synchronized void compare(ReconstructionLivePreview.Prepared edit, double gesture) {
-            replace(edit, 0, gesture, true, true, null);
+        synchronized void compare(ReconstructionLivePreview.Prepared edit) {
+            cue = -1;
+            replace(() -> edit, 0, edit, null);
         }
 
-        synchronized void replace(ReconstructionLivePreview.Prepared edit, long eventNanos,
-                                  double gesture, boolean looped) {
-            replace(edit, eventNanos, gesture, looped, false, null);
+        synchronized void replace(ReconstructionLivePreview.Prepared edit, long eventNanos) {
+            replace(() -> edit, eventNanos, null, null);
+        }
+
+        synchronized boolean revise(StudioProject project, double replayAt) {
+            if (!ready()) return false;
+            beginEdit(replayAt);
+            replace(() -> ReconstructionLivePreview.forComparison(project), 0, null, null);
+            return true;
         }
 
         synchronized void settle(ReconstructionLivePreview.Prepared edit, Runnable callback, long eventNanos) {
@@ -212,18 +226,19 @@ final class StudioPlayback implements AutoCloseable {
                 if (active.edit().provisional()) song.warm(canonical);
                 complete.run();
             } else {
-                replace(edit, 0, 0, true, false, complete);
+                replace(() -> edit, 0, null, complete);
             }
         }
 
-        private void replace(ReconstructionLivePreview.Prepared edit, long eventNanos, double gesture,
-                             boolean looped, boolean comparing, Runnable settled) {
+        private void replace(Supplier<ReconstructionLivePreview.Prepared> prepare, long eventNanos,
+                             ReconstructionLivePreview.Prepared comparison, Runnable settled) {
             if (!ready()) return;
-            if (comparing && active.edit() != null) {
+            if (comparison == null) comparisons.clear();
+            else if (active.edit() != null) {
                 comparisons.put(active.edit(), active);
                 if (comparisons.size() > 4) comparisons.pollFirstEntry();
-            } else if (!comparing) comparisons.clear();
-            var alternate = comparing ? comparisons.get(edit) : null;
+            }
+            var alternate = comparisons.get(comparison);
             cancelPending();
             preparing = false;
             reset = false;
@@ -231,22 +246,13 @@ final class StudioPlayback implements AutoCloseable {
             var original = built;
             var cached = song.latest;
             var recent = song.settled;
+            long replayAt = cue;
             pending = edits.submit(() -> {
+                var edit = prepare.get();
                 var changes = edit.changedGates(previous.edit());
                 int cutoff = changes.isEmpty() ? Integer.MAX_VALUE : presentation(frame(changes.getFirst().start()));
 
-                long replayAt = -1, replayEnd = -1;
-                if (!looped && eventNanos != 0) {
-                    long heard = frame(gesture);
-                    for (var gate : changes) {
-                        if (frame(gate.end()) <= heard || frame(gate.start()) > heard + RATE / 8) continue;
-                        // Re-cue only an edit heard at the gesture or just ahead of it.
-                        replayAt = Math.max(rangeStart, Math.max(heard - RATE / 8, frame(gate.start())));
-                        replayEnd = frame(gate.end());
-                        break;
-                    }
-                }
-                long target = replayAt >= 0 ? Math.min(replayAt, nextFrame) : nextFrame;
+                long target = replayAt >= 0 ? replayAt : nextFrame;
                 int at = Math.min(presentation(target), S3kRenderer.MAX_PRESENTATIONS);
                 var audio = edit.isBuilt() ? original
                         : cached != null && cached.edit() == edit ? cached
@@ -267,19 +273,21 @@ final class StudioPlayback implements AutoCloseable {
                     }
                 }
                 try (var reader = audio.audio().reader()) {
-                    return new Handoff(audio, reader.bookmark(at), eventNanos, replayAt, replayEnd, settled);
+                    return new Handoff(audio, reader.bookmark(at), eventNanos, replayAt, settled);
                 }
             });
             notifyAll();
         }
 
-        synchronized void beginEdit() {
+        synchronized void beginEdit(double replayAt) {
+            cue = Double.isFinite(replayAt) ? frame(replayAt) : -1;
             cancelPending();
             if (song != null) song.cancelEditedWarmup();
             preparing = true;
         }
 
         synchronized void reset() {
+            cue = -1;
             cancelPending();
             preparing = false;
             reset = true;
@@ -288,6 +296,7 @@ final class StudioPlayback implements AutoCloseable {
 
         synchronized boolean seek(double seconds) {
             if (!ready()) return false;
+            cue = -1; // A later manual seek wins over a pending edit.
             requestedSeek = frame(seconds);
             return true;
         }
@@ -309,7 +318,7 @@ final class StudioPlayback implements AutoCloseable {
                 if (reset) {
                     reset = false;
                     active = built;
-                    return new Handoff(built, null, 0, -1, -1, null);
+                    return new Handoff(built, null, 0, -1, null);
                 }
                 task = pending;
                 if (closed || task == null || !waitForEdit && !task.isDone()) return null;
@@ -330,6 +339,9 @@ final class StudioPlayback implements AutoCloseable {
             synchronized (this) {
                 if (closed || pending != task) return null;
                 pending = null;
+                if (cue < 0 && handoff.replayAt() >= 0)
+                    handoff = new Handoff(handoff.revision(), handoff.bookmark(), handoff.eventNanos(), -1, handoff.settled());
+                cue = -1;
                 active = handoff.revision();
                 song.latest = active;
                 if (handoff.settled() != null) song.rememberSettled(active);
@@ -369,11 +381,16 @@ final class StudioPlayback implements AutoCloseable {
 
     synchronized void play(StudioProject project, ReviewTransport transport, Reference reference,
                            S3kRenderer.ChannelMask mask, Consumer<String> status, DoubleConsumer position) {
+        play(project, transport, reference, mask, status, position, null);
+    }
+
+    synchronized void play(StudioProject project, ReviewTransport transport, Reference reference,
+                           S3kRenderer.ChannelMask mask, Consumer<String> status, DoubleConsumer position, LiveStream live) {
         double gain = reference == null ? 1 : Math.pow(10, reference.source().gainDb() / 20);
         Samples samples = reference == null ? SILENCE
                 : (seconds, side) -> reference.wave().sample(seconds - reference.source().offsetSeconds(), side) * gain;
         long referenceEnd = reference == null ? 0 : reference.endFrame();
-        start(project, transport, mask, referenceEnd, () -> transport.referenceAudible() ? samples : null, status, position, null, null, null);
+        start(project, transport, mask, referenceEnd, () -> transport.referenceAudible() ? samples : null, status, position, null, live, null);
     }
 
     /** A null monitor source selects the live chip renderer. Resolve once per audio block. */
@@ -399,7 +416,7 @@ final class StudioPlayback implements AutoCloseable {
                                     Consumer<String> status, DoubleConsumer position, ReviewTransport.Range span,
                                     LiveStream live, ReconstructionLivePreview.Prepared initialPreview) {
         stop();
-        if (live != null) prepareEditable(project);
+        if (live != null) prepareEditable(project, mask);
         var song = live == null ? null : editableSong;
         activeStream = live;
         long version = generation.get(), initial = frame(transport.seconds);
@@ -410,8 +427,10 @@ final class StudioPlayback implements AutoCloseable {
                 int presentations = project == null ? 0 : presentationCount(project);
                 long end = span == null ? Math.max((long) presentations * BLOCK, monitorEnd) : frame(span.end());
                 if (song != null) {
-                    live.initialize(song, song.built.get(), initial, span == null ? 0 : frame(span.start()));
-                    if (initialPreview != null) live.replace(initialPreview, 0, 0, true);
+                    // A reference WAV can outlast the arrangement. Keep the render side silent past its tail.
+                    if (span == null) live.renderLimit = presentations;
+                    live.initialize(song, song.built.get(), initial);
+                    if (initialPreview != null) live.replace(initialPreview, 0);
                 }
                 var rendered = live == null ? new RenderBuffer(presentations) : null;
                 if (rendered != null && presentations > 0) renderTask = renderer.submit(() -> rendered.render(project, mask));
@@ -477,8 +496,8 @@ final class StudioPlayback implements AutoCloseable {
                     var handoff = live.take(resumeEdit);
                     resumeEdit = false;
                     if (handoff != null) {
-                        if (loop == null && seek < 0 && monitor.get() == null && handoff.replayAt() >= 0
-                                && cursor >= handoff.replayEnd())
+                        if (seek < 0 && monitor.get() == null && handoff.replayAt() >= loopStart
+                                && handoff.replayAt() < boundary)
                             cursor = handoff.replayAt();
                         audio.swap(handoff);
                         if (handoff.settled() != null) handoff.settled().run();
@@ -515,10 +534,12 @@ final class StudioPlayback implements AutoCloseable {
                     }
                 } else {
                     int presentation = presentation(cursor);
-                    short[] pcm = live != null ? audio.at(presentation)
-                            : presentation >= render.size() ? null : render.get(presentation);
+                    short[] pcm = null;
+                    if (live != null) {
+                        if (presentation < live.renderLimit) pcm = audio.at(presentation);
+                    } else if (presentation < render.size()) pcm = render.get(presentation);
                     for (int i = 0; i < count * 2; i++) put(bytes, i, pcm == null ? 0 : pcm[index * 2 + i]);
-                    audio.compare(pcm, cursor, index, count, written);
+                    if (pcm != null) audio.compare(pcm, cursor, index, count, written);
                 }
                 if (version != generation.get() || output.write(bytes, 0, count * 4) != count * 4) return;
                 queued.addLast(new Segment(written, cursor, count));

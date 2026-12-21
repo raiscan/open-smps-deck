@@ -6,6 +6,35 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StudioPlaybackTest {
+    @Test void cueUsesTheSelectedClipAndNearestInRangeRepeat() {
+        var song = DemoProject.create();
+        var lead = song.sequences().getFirst();
+        var bass = song.sequences().get(2);
+        var transport = new ReviewTransport();
+        transport.seconds = 14;
+        assertEquals(12.3, ArrangementPreview.replayAt(song, lead, 0, null, 0, transport), 1e-6);
+        assertEquals(0, ArrangementPreview.replayAt(song, lead, 0, song.clips().getFirst(), 0, transport));
+        assertEquals(12.3, ArrangementPreview.replayAt(song, bass, 0, song.clips().get(4), 0, transport), 1e-6);
+        transport.loop = new ReviewTransport.Range(6.25, 7);
+        assertEquals(6.25, ArrangementPreview.replayAt(song, bass, 0, null, 0, transport));
+        assertTrue(Double.isNaN(ArrangementPreview.replayAt(song, lead, 0, null, 0, transport)));
+        assertTrue(Double.isNaN(ReviewTransport.replayFrom(7, transport.loop)));
+        transport.ab(true);
+        assertTrue(Double.isNaN(ArrangementPreview.replayAt(song, bass, 0, null, 0, transport)));
+    }
+
+    @Test void modulationReplaysFromTheAffectedAttack() {
+        var demo = DemoProject.create();
+        // Version 4 allows modulation setup in the gap before the next attack.
+        var song = new StudioProject(4, demo.name(), demo.mode(), demo.ticksPerBeat(), demo.tempo(),
+                demo.voices(), demo.sequences(), demo.clips(), demo.target(), null);
+        var source = song.sequences().getFirst();
+        var command = new CommandEvent("vibrato", 10, NativeCommand.MODULATION, List.of(1, 2, 7, 8));
+        var edited = ProjectEdits.addCommand(song, source.id(), command).sequences().getFirst();
+        assertEquals(12, ArrangementPreview.changedTick(source, edited));
+        assertEquals(12, ArrangementPreview.changedTick(edited, source));
+    }
+
     private StudioProject song(int tempo){
         return new StudioProject(1,"Timing","S3K",24,tempo,List.of(),
                 List.of(new Sequence("s","Tone","PSG",96,null,100,List.of(new NoteEvent("n",84,12,60)))),

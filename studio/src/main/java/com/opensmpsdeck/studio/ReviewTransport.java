@@ -21,6 +21,13 @@ final class ReviewTransport {
         }
     }
 
+    /** A half-second of context, bounded by the active song, selection or loop. */
+    static double replayFrom(double onset, Range range) {
+        double start = range == null ? 0 : range.start();
+        if (onset < start || range != null && onset >= range.end()) return Double.NaN;
+        return Math.max(start, onset - 0.5);
+    }
+
     private record Monitor(Mode mode, boolean referenceSide) {}
     private volatile Monitor monitor = new Monitor(Mode.RENDER, false);
     volatile Range loop;
