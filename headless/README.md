@@ -454,6 +454,12 @@ unsigned 8-bit PCM sample must fit in one 32 KiB bank. Identical sample
 data can be shared between songs, including hits at different rates. The
 whole image can grow to 4 MiB.
 
+For each song, the OpenSMPS report gives you `bankFreeBytes` out of
+`bankCapacityBytes`. Use `bankBytes` to see how much you've spent.
+`compiledSize` alone leaves out the envelopes and directories. The drum
+audio and note display live elsewhere in the ROM. See the
+[cartridge layout](../docs/architecture/opensmps-jukebox.md#cartridge-layout).
+
 The S3K build is always 4 MiB. Each song with custom samples has a separate
 32 KiB DAC bank. This build **includes game data. Keep it private.** The
 OpenSMPS build includes the software licence. Check the rights to the music,
@@ -1139,8 +1145,10 @@ on stderr.
 
 The CLI accepts a finite subset of standalone S3K SMPS. The arrangement
 compiler packs repeated timed events into counted loops and shared
-subroutines. Use `compile-project PROJECT OUTPUT --linear` to emit the
-original linear encoding.
+subroutines. A riff can have a different ending or come back at a quieter
+level and still [share its repeating notes](../docs/architecture/s3k-support.md#how-repeated-phrases-fit-in-the-bank).
+Use `compile-project PROJECT OUTPUT --linear` to compare the uncompressed
+encoding if it fits in the bank.
 
 - Six-byte S3K music header, little-endian file-relative pointers with base zero.
 - One mandatory first DAC header slot, up to five following FM slots, and up
@@ -1172,7 +1180,7 @@ original linear encoding.
 A normal legacy OpenSMPS-Deck export may contain loops or require external
 resources and therefore be rejected. Raw binary rendering and locked-on
 cartridge import have separate entry points. The project compiler emits this supported subset with
-inline repeated content, positional stopped channels and local FM voices.
+finite loops and calls, positional stopped channels and local FM voices.
 Native envelope semantics outside the bounded profile, FM6/DAC ownership switching and
 arbitrary control flow remain future work.
 

@@ -130,6 +130,8 @@ public final class OpenSmpsJukebox {
             detail.put("bank", bank);
             detail.put("compiledSize", input.project().song().length);
             detail.put("bankBytes", page.position());
+            detail.put("bankCapacityBytes", page.capacity());
+            detail.put("bankFreeBytes", page.remaining());
             detail.put("dacSamples", input.dac().size());
             detail.put("scoreBytes", bytes.length);
             detail.put("scoreFrames", score.frames());
@@ -257,7 +259,12 @@ public final class OpenSmpsJukebox {
     }
 
     private static int reserve(ByteBuffer page, int size) {
-        if (size > page.remaining()) throw new IllegalArgumentException("Music and asset directories exceed 32 KiB");
+        if (size > page.remaining()) {
+            // Other assets may still follow the one that did not fit.
+            throw new IllegalArgumentException("Music and asset directories exceed 32 KiB. "
+                    + "This entry needs " + size + " bytes with " + page.remaining()
+                    + " left in the " + page.capacity() + "-byte music bank.");
+        }
         int at = page.position();
         page.position(at + size);
         return at;

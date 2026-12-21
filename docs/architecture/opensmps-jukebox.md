@@ -89,6 +89,22 @@ a location even when two hits have different rates. Each sample must fit
 in a single 32 KiB bank. Music, assets and scores together must fit in
 4 MiB. Reduce the song list if the score would overflow.
 
+Read the `songs` array in the `rom-jukebox` report when planning the next
+section. Each entry has its own budget.
+
+| Field | Bytes counted |
+| --- | --- |
+| `compiledSize` | Prepared music, including the header, channel streams, shared routines and local FM voices |
+| `bankBytes` | All of the above, plus envelope programs and the three asset directories |
+| `bankCapacityBytes` | The 32,768 bytes the Z80 can see in this bank |
+| `bankFreeBytes` | Space left for more music or assets in this bank |
+
+For example, a 15-byte song with one DAC entry uses 21 bytes, leaving
+32,747. The sample itself and the note display use other parts of the ROM.
+If a song is tight, check for [repeated phrases](s3k-support.md#how-repeated-phrases-fit-in-the-bank)
+before shortening the arrangement. A larger cartridge still has the same
+limit per music bank.
+
 ## Timing and display
 
 `JukeboxScore` runs the pinned Java sequencer offline. The front end uses

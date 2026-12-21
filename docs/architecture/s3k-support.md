@@ -80,13 +80,54 @@ For v2, RESET restores state each repetition; CARRY resets on clip entry and
 preserves state between repetitions of that clip. Every independent clip resets
 voice, volume, FM stereo pan, transpose, detune, fill and modulation. Native
 `E0` retains the previous low six bits, including AMS and FMS. V1 keeps its
-original reset bytes. Arrangement compilation packs adjacent repeats with F7
-and shares non-adjacent runs within each track with F8/F9. All pointers are
-little-endian and bank-relative. The compiler keeps explicit durations and
-leaves relative commands and tie boundaries inline. It uses counter 0 and one
-return address, within the retail driver's two dedicated loop counters and
-four-byte return stack. The compiler counts the full encoded size and retains
-up to 32,768 bytes for export.
+original reset bytes.
+
+### How repeated phrases fit in the bank
+
+Suppose a keyboard plays the same three notes five times, each time with a
+different ending. At two bytes per note, the repeated part takes 30 bytes.
+Deck can write the six bytes once, add a one-byte return (`F9`) and call
+the phrase five times (`F8`, three bytes each). That's 22 bytes. Each
+ending stays where it was. Two repeats alone would cost more as calls.
+
+`TrackCompactor` looks for adjacent repeats to play with a counted loop
+(`F7`), then longer matches it can share within the track. For S3K,
+`PhrasePlanner` also tries a second layout in each window of up to 8,192
+timed events. A song loop marker ends the window.
+
+* Keep counted loops that already save at least half the space. Each extra
+  call and return takes time on the Z80.
+* Group matching runs of up to 16 events. Price a routine across all its
+  non-overlapping uses, including every call, its body and its return.
+  A new routine in this search has to save at least two bytes. Two calls
+  and two returns for one byte can cost the original Z80 driver a drum
+  hit if the previous sample is just finishing. A single event must also
+  save space at two sites to qualify.
+* Prefer the greatest proportion saved, then the most bytes saved. If an
+  earlier choice takes some of a phrase's sites, work out its cost again.
+  Only use this layout if the whole window gets smaller.
+
+Every event keeps its controls, pitch or rest, and explicit duration. A
+call inherits the playing track's level. That lets a quieter answer reuse
+the same notes. Written volume changes still happen in order. Transpose
+state must match and relative changes stay inline. A bare tie stays with
+its preceding event. A complete control change on a held note can start a
+routine, including a pitch slide with `E7`. The driver keeps the key down
+across the call. The new search leaves space for a return and a call in
+the [OpenSMPS command budget](opensmps-jukebox.md#from-project-to-music-bank).
+
+All pointers are little-endian and bank-relative. Bodies follow their
+track's stop, in order of first use. The compiler uses counter 0 and one
+return address. Loops and routines contain no other branches. It counts
+the full encoded size and retains up to 32,768 bytes for export. A cartridge
+also needs [room for the asset directories](opensmps-jukebox.md#cartridge-layout).
+
+The two-byte threshold is a trade-off. A call changes how long the Z80
+spends on a tick. In Deck, the linear and compact versions should produce
+identical chip writes and PCM. On a cartridge, a drum can finish a few
+samples earlier or later. When checking a busy passage, count DAC starts
+as well as FM key-ons on NTSC and PAL. Listen to the hit immediately
+after the roll, where a sample may still be playing.
 
 The finite binary validator accepts the listed controls, flat F7/F8/F9
 control flow and FM FF05 and FF06.

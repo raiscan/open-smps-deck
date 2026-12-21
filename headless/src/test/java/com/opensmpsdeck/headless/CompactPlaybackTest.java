@@ -9,12 +9,14 @@ import com.opensmpsdeck.project.CompiledProject;
 import com.opensmpsdeck.project.DacSample;
 import com.opensmpsdeck.project.DemoProject;
 import com.opensmpsdeck.project.NativeCommand;
+import com.opensmpsdeck.project.NativeProgram;
 import com.opensmpsdeck.project.NoteEvent;
 import com.opensmpsdeck.project.ProjectCompiler;
 import com.opensmpsdeck.project.ProjectFiles;
 import com.opensmpsdeck.project.SampleTrigger;
 import com.opensmpsdeck.project.Sequence;
 import com.opensmpsdeck.project.StudioProject;
+import com.opensmpsdeck.project.Voice;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -71,6 +73,75 @@ class CompactPlaybackTest {
         assertEquals(0xF9, Byte.toUnsignedInt(bank[voices - 1]), "subroutine ends in return");
         assertTrue(bank.length < ProjectCompiler.compile(project, LINEAR).length);
         equivalent(project);
+    }
+
+    private static Voice dynamicVoice() {
+        // The demo uses fixed TLs. Give the final operator track-volume
+        // control so a lost accent changes both the register trace and PCM.
+        var voice = DemoProject.create().voices().getFirst();
+        var patch = new ArrayList<>(voice.bytes());
+        patch.set(24, patch.get(24) | 0x80);
+        return new Voice(voice.id(), voice.name(), patch);
+    }
+
+    @Test void sharedMidNoteControlsDoNotReattackOrRestartModulation() throws Exception {
+        var notes = new ArrayList<NoteEvent>();
+        var commands = new ArrayList<CommandEvent>();
+        commands.add(new CommandEvent("vibrato", 0, NativeCommand.MODULATION, List.of(2, 1, 2, 6)));
+        for (int i = 0; i < 5; i++) {
+            int tick = 24 * i;
+            notes.add(new NoteEvent("n" + i, tick, 24, 60 + i));
+            commands.add(new CommandEvent("start" + i, tick, NativeCommand.VOLUME, List.of(110 + i)));
+            commands.add(new CommandEvent("bend" + i, tick + 6, NativeCommand.DETUNE, List.of(8)));
+            commands.add(new CommandEvent("ease" + i, tick + 9, NativeCommand.VOLUME, List.of(96)));
+            commands.add(new CommandEvent("centre" + i, tick + 14, NativeCommand.DETUNE, List.of(0)));
+        }
+        var voice = dynamicVoice();
+        var fm = new Sequence("s", "Swell", "FM", 120, voice.id(), 100, notes, commands, "CARRY");
+        var song = new StudioProject(4, "Swell", "S3K", 24, 0, List.of(voice), List.of(fm),
+                List.of(new Clip("clip", "s", "FM1", 0, 120)), TargetGame.S3K, null);
+        byte[] bank = ProjectCompiler.compile(song);
+        int call = find(bank, word(bank, 10), word(bank, 0), 0xF8);
+        assertTrue(call >= 0);
+        int body = word(bank, call + 1);
+        // The bend inherits a different volume at every call. The written
+        // level change still takes effect five ticks before the final retune.
+        assertEquals(0xE1, bank[body] & 255);
+        assertEquals(0xE7, bank[body + 2] & 255);
+        assertEquals(0xE4, bank[body + 4] & 255);
+        assertEquals(0xF9, bank[body + 12] & 255);
+        var program = NativeProgram.of(0, 0, 1, 120, bank, List.of(), List.of());
+        var nativeSong = new CompiledProject(bank, List.of(), List.of(), program, List.of());
+        assertTrue(NativeBankAnalysis.inspectForOpenSmps(nativeSong).relocationsComplete());
+        equivalent(song);
+    }
+
+    @Test void aPitchSlideCanStartASharedPhraseUnderDifferentLevels() throws Exception {
+        var notes = new ArrayList<NoteEvent>();
+        var commands = new ArrayList<CommandEvent>();
+        for (int i = 0; i < 4; i++) {
+            int tick = 24 * i;
+            notes.add(new NoteEvent("start" + i, tick, 6, 65 + i));
+            commands.add(new CommandEvent("level" + i, tick, NativeCommand.VOLUME, List.of(104 + 3 * i)));
+            notes.add(new NoteEvent("bend" + i, tick + 6, 4, 69));
+            commands.add(new CommandEvent("scoop" + i, tick + 6, NativeCommand.DETUNE, List.of(230)));
+            commands.add(new CommandEvent("tie" + i, tick + 6, NativeCommand.HOLD, List.of()));
+            notes.add(new NoteEvent("end" + i, tick + 10, 14, 70));
+            commands.add(new CommandEvent("reset" + i, tick + 10, NativeCommand.DETUNE, List.of(0)));
+            commands.add(new CommandEvent("slide" + i, tick + 10, NativeCommand.HOLD, List.of()));
+        }
+        var voice = dynamicVoice();
+        var fm = new Sequence("s", "Glide", "FM", 96, voice.id(), 100, notes, commands, "CARRY");
+        var song = new StudioProject(4, "Glide", "S3K", 24, 0, List.of(voice), List.of(fm),
+                List.of(new Clip("clip", "s", "FM1", 0, 96)), TargetGame.S3K, null);
+        byte[] bank = ProjectCompiler.compile(song);
+        int call = find(bank, word(bank, 10), word(bank, 0), 0xF8);
+        assertTrue(call >= 0);
+        int body = word(bank, call + 1);
+        assertEquals(0xE1, bank[body] & 255);
+        assertEquals(0xE7, bank[body + 2] & 255);
+        assertEquals(0xF9, bank[body + 10] & 255);
+        equivalent(song);
     }
 
     @Test void largeRepeatCountsUseIndependentLoopsAndCompleteAllIterations() throws Exception {

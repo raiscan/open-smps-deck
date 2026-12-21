@@ -78,6 +78,11 @@ class OpenSmpsJukeboxTest {
         assertArrayEquals(hex("040080000000000F80"), config(rom, 0));
         assertArrayEquals(hex("050080000000000F80"), config(rom, 1));
         for (int i = 0; i < 2; i++) {
+            var sizes = report.getAsJsonArray("songs").get(i).getAsJsonObject();
+            assertEquals(15, sizes.get("compiledSize").getAsInt());
+            assertEquals(21, sizes.get("bankBytes").getAsInt()); // Plus one DAC directory entry.
+            assertEquals(WINDOW, sizes.get("bankCapacityBytes").getAsInt());
+            assertEquals(WINDOW - 21, sizes.get("bankFreeBytes").getAsInt());
             int at = (4 + i) * WINDOW;
             assertArrayEquals(hex(DRUM + "0600800800" + (i == 0 ? "0C" : "00")),
                     Arrays.copyOfRange(rom, at, at + 21));
@@ -87,6 +92,20 @@ class OpenSmpsJukeboxTest {
         }
         assertArrayEquals(PCM, Arrays.copyOfRange(rom, 6 * WINDOW, 6 * WINDOW + PCM.length));
         assertEquals((byte) 0xFF, rom[rom.length - 1]);
+    }
+
+    @Test void reportsWhenTheMusicFitsButTheLastDirectoryDoesNot() {
+        byte[] song = Arrays.copyOf(hex(DRUM), WINDOW - 5);
+        for (int i = hex(DRUM).length - 1; i < song.length - 1; i += 2) {
+            song[i] = (byte) 0x80;
+            song[i + 1] = 1;
+        }
+        song[song.length - 1] = (byte) 0xF2;
+        var project = new CompiledProject(song, List.of(), hit(PCM, 12).samples());
+        var error = assertThrows(IllegalArgumentException.class, () ->
+                OpenSmpsJukebox.build(List.of(entry("Drum", project)), false, null));
+        assertTrue(error.getMessage().contains("needs 6 bytes with 5 left in the 32768-byte music bank"),
+                error::getMessage);
     }
 
     @Test void compactsFullPageRewritesCallAndJumpsAndMaterialisesGlobalVoice() throws IOException {
@@ -106,6 +125,9 @@ class OpenSmpsJukeboxTest {
         byte[] expected = hex("2D0002010100 17000000 1E000000 260000000000 A10CF9 "
                 + "81068006F61700 EF00F81400F62000 F501C50CF62800" + VOICE + "4880 00020481 05008008000C");
         assertArrayEquals(expected, Arrays.copyOfRange(built.bytes(), 4 * WINDOW, 4 * WINDOW + expected.length));
+        var sizes = built.report().getAsJsonArray("songs").get(0).getAsJsonObject();
+        assertEquals(expected.length, sizes.get("bankBytes").getAsInt());
+        assertEquals(WINDOW - expected.length, sizes.get("bankFreeBytes").getAsInt());
         assertArrayEquals(hex("040080468000004C80"), config(built.bytes(), 0));
         assertEquals(0, built.bytes()[5 * WINDOW - 1]);
         assertEquals(-1, ByteBuffer.wrap(built.bytes()).getShort(MANIFEST + 8));
