@@ -99,7 +99,10 @@ timed events. A song loop marker ends the window.
   call and return takes time on the Z80.
 * Group matching runs of up to 16 events. Price a routine across all its
   non-overlapping uses, including every call, its body and its return.
-  A single event must still save space at two sites to qualify.
+  A new routine in this search has to save at least two bytes. Two calls
+  and two returns for one byte can cost the original Z80 driver a drum
+  hit if the previous sample is just finishing. A single event must also
+  save space at two sites to qualify.
 * Prefer the greatest proportion saved, then the most bytes saved. If an
   earlier choice takes some of a phrase's sites, work out its cost again.
   Only use this layout if the whole window gets smaller.
@@ -118,6 +121,13 @@ track's stop, in order of first use. The compiler uses counter 0 and one
 return address. Loops and routines contain no other branches. It counts
 the full encoded size and retains up to 32,768 bytes for export. A cartridge
 also needs [room for the asset directories](opensmps-jukebox.md#cartridge-layout).
+
+The two-byte threshold is a trade-off. A call changes how long the Z80
+spends on a tick. In Deck, the linear and compact versions should produce
+identical chip writes and PCM. On a cartridge, a drum can finish a few
+samples earlier or later. When checking a busy passage, count DAC starts
+as well as FM key-ons on NTSC and PAL. Listen to the hit immediately
+after the roll, where a sample may still be playing.
 
 The finite binary validator accepts the listed controls, flat F7/F8/F9
 control flow and FM FF05 and FF06.

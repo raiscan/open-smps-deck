@@ -42,6 +42,30 @@ class PhrasePlannerTest {
         assertArrayEquals(bank, ProjectCompiler.compile(song));
     }
 
+    @Test void skipAnExtraPairOfCallsThatWouldSaveJustOneByte() {
+        // A five-site riff makes the short search win. One four-note
+        // pair costs two round trips for a byte. Another becomes just
+        // as poor a deal once the riff takes one of its three sites.
+        int[] melody = {48,
+                60, 62, 64, 76, 81,
+                60, 62, 64, 75, 82,
+                60, 62, 64, 77, 83,
+                60, 62, 64, 78, 84,
+                60, 62, 64, 79, 85,
+                55, 56, 57, 58, 86,
+                55, 56, 57, 58, 87,
+                76, 81, 60, 62, 91,
+                76, 81, 60, 62, 92};
+        var notes = new ArrayList<NoteEvent>();
+        for (int pitch : melody) notes.add(new NoteEvent("n" + notes.size(), notes.size(), 1, pitch));
+        var phrase = sequence("s", "FM", notes.size(), notes);
+        var song = project(List.of(phrase), List.of(new Clip("c", "s", "FM1", 0, notes.size())));
+        var layout = ProjectCompiler.compileArrangementLayout(song);
+        // 5 x 6 bytes become 5 x 3 bytes plus 7 bytes for the routine.
+        assertEquals(ProjectCompiler.compile(song, LINEAR).length - 8, layout.bytes().length);
+        assertEquals(5, layout.relocations().stream().filter(at -> at >= 14).count());
+    }
+
     @Test void aSharedFigureCanBeatSeveralLocalLoops() {
         // Each run of four notes would save only one byte with F7.
         var song = riff(new int[]{60, 60, 60, 60, 67, 65}, 72, 73, 74, 75, 76);

@@ -29,6 +29,10 @@ final class PhrasePlanner {
             if (count > 1) return TrackCompactor.savingsFromLoop(bytes, count);
             return (bytes - CALL_BYTES) * starts.size() - bytes - 1;
         }
+        // Two calls and returns for one byte can delay a DAC retrigger
+        // on the original Z80. Save at least one note and its duration.
+        boolean worthSharing() { return saving() >= 2; }
+
         double fraction() { return (double) saving() / (bytes * count * starts.size()); }
     }
 
@@ -62,7 +66,7 @@ final class PhrasePlanner {
             // Reprice after an earlier choice takes some of the sites.
             int span = candidate.length * candidate.count;
             if (candidate.starts.removeIf(i -> occupied(plan.used, i, span))) {
-                if (!candidate.starts.isEmpty() && candidate.saving() > 0) queue.add(candidate);
+                if (!candidate.starts.isEmpty() && candidate.worthSharing()) queue.add(candidate);
                 continue;
             }
             var body = new Phrase(candidate.starts.getFirst(), candidate.length, candidate.count);
@@ -105,7 +109,7 @@ final class PhrasePlanner {
                     available = end;
                 }
                 var candidate = new Candidate(sites, length, 1, bytes);
-                if (candidate.saving() > 0) queue.add(candidate);
+                if (candidate.worthSharing()) queue.add(candidate);
             }
             if (length < MAX_LENGTH)
                 collect(events, offsets, used, followingHold, group, length + 1, queue);
