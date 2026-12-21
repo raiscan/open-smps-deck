@@ -185,9 +185,11 @@ Tonal layers use the remaining two PSG lanes while PSG3 is reserved.
 
 ## Loops and calls
 
-S1 and S2 compact repeated timed events by default, using the same repeat
-search as S3K. The search compares event bytes, transposition and attenuation,
-keeps hold boundaries inline, and excludes source-relative state changes.
+S1 and S2 compact repeated timed events by default. They look for counted
+loops first, then for phrases to share. The search compares event bytes,
+transposition and attenuation, keeps hold boundaries inline and excludes
+source-relative state changes. The [additional search for short phrases](s3k-support.md#how-repeated-phrases-fit-in-the-bank)
+applies only to targets using the S3K rules.
 Use `render-project PROJECT OUTPUT.wav --linear` to compare playback with
 the uncompressed stream. The compiler checks the final size against the
 32,768-byte bank limit.

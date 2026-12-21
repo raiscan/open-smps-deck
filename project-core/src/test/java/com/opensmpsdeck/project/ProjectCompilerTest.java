@@ -114,7 +114,7 @@ class ProjectCompilerTest {
         assertTrue(error.getMessage().contains("reduce layering, voices, or notes"));
     }
 
-    @Test void refusesSharingAcrossRelativeOrDifferentAbsoluteState() {
+    @Test void onlyAbsoluteVolumeMayDifferWhenCallingTheSamePhrase() {
         for (var command : List.of(NativeCommand.TRANSPOSE_ADD, NativeCommand.FM_VOLUME,
                 NativeCommand.TRANSPOSE, NativeCommand.VOLUME)) {
             var notes = new java.util.ArrayList<NoteEvent>();
@@ -124,8 +124,20 @@ class ProjectCompilerTest {
             var s = new Sequence("s","s","FM",15,"v",100,notes,commands,"CARRY");
             var song = new StudioProject(2,"State","S3K",24,0,List.of(VOICE),List.of(s),
                     List.of(new Clip("c","s","FM1",0,15)), TargetGame.S3K, null);
-            assertArrayEquals(ProjectCompiler.compile(song, ProjectCompiler.Encoding.LINEAR),
-                    ProjectCompiler.compile(song), command.name());
+            byte[] bank = ProjectCompiler.compile(song);
+            if (command == NativeCommand.VOLUME) {
+                // Keep all three accents in the main stream. The remaining
+                // four notes inherit each caller's level without setting it.
+                int body = word(bank, 0) - 9;
+                assertArrayEquals(bytes(0xB1,1, 0xF8,body,0,
+                        0xE4,66, 0xB1,1, 0xF8,body,0,
+                        0xE4,67, 0xB1,1, 0xF8,body,0, 0xF2,
+                        0xB2,1, 0xB3,1, 0xB4,1, 0xB5,1, 0xF9),
+                        Arrays.copyOfRange(bank, body - 20, word(bank, 0)));
+            } else {
+                assertArrayEquals(ProjectCompiler.compile(song, ProjectCompiler.Encoding.LINEAR),
+                        bank, command.name());
+            }
         }
     }
 

@@ -12,8 +12,10 @@ final class TrackCompactor {
     private static final int WINDOW = 8192;
     private static final int CANDIDATES = 32;
     private static final int MAX_COUNT = 255;
+    private static final int FIRST_RELATIVE_STATE = 256;
     private static final int LOOP_BYTES = 5;
-    private static final int CALL_BYTES = 3;
+    static final int CALL_BYTES = 3;
+    static final int TWO_CALLS_AND_RETURN = 2 * CALL_BYTES + 1;
 
     // S3K has two dedicated loop counters and a four-byte return stack.
     // S1/S2 share their counter bytes with the return stack.
@@ -31,10 +33,44 @@ final class TrackCompactor {
             return (31 * transpose + volume) * 31 + Arrays.hashCode(bytes);
         }
 
+        // F8 inherits the caller's level. Two calls can play the same
+        // bytes at different dynamics. Keep every explicit E4 in those
+        // bytes and the distinct state IDs after relative changes.
+        Event callKey() {
+            if (volume == 0 || volume >= FIRST_RELATIVE_STATE) return this;
+            return new Event(bytes, transpose, 0, hold, relative);
+        }
+
         boolean canStart() { return !hold && !relative; }
     }
 
-    private record Subroutine(int start, int length, long offset) {}
+    /** Count 1 denotes a shared routine. Higher counts are adjacent repetitions. */
+    record Phrase(int start, int length, int count) {
+        int span() { return length * count; }
+    }
+
+    /** Compare whole windows before writing. No alternative may grow the bank. */
+    static final class Plan {
+        final Phrase[] at;
+        final boolean[] used;
+        long saved;
+
+        Plan(int size) {
+            at = new Phrase[size];
+            used = new boolean[size];
+        }
+
+        void mark(int start, Phrase phrase, long bodyBytes) {
+            at[start] = phrase;
+            Arrays.fill(used, start, start + phrase.span(), true);
+            if (phrase.count > 1) saved += savingsFromLoop(bodyBytes, phrase.count);
+            else {
+                saved += bodyBytes - CALL_BYTES;
+                if (start == phrase.start) saved -= bodyBytes + 1; // Body and return.
+            }
+        }
+    }
+
     private record Call(long operand, long offset) {}
 
     private final Bank out;
@@ -45,7 +81,7 @@ final class TrackCompactor {
     private final List<Event> events = new ArrayList<>();
     private final ByteArrayOutputStream pending = new ByteArrayOutputStream();
     private List<Event> capture;
-    private int transpose, volume, stateId = 256;
+    private int transpose, volume, stateId = FIRST_RELATIVE_STATE;
     private boolean hold, relative;
 
     TrackCompactor(Bank out, boolean compact) {
@@ -156,24 +192,35 @@ final class TrackCompactor {
             next[i] = position == null ? size : position;
         }
         for (int i = 0; i < size; i++) offsets[i + 1] = offsets[i] + events.get(i).bytes.length;
-        int[] periods = new int[size];
-        int[] repeats = new int[size];
-        boolean[] used = new boolean[size];
-        findLoops(next, offsets, periods, repeats, used, followingHold);
-        var subroutines = findCalls(next, offsets, used, followingHold);
+        var plan = new Plan(size);
+        findLoops(next, offsets, plan, followingHold);
+        findCalls(next, offsets, plan, followingHold);
+        if (target.s3kRules() && size >= 2) {
+            var alternative = PhrasePlanner.plan(events, offsets, plan, followingHold);
+            if (alternative.saved > plan.saved) plan = alternative;
+        }
+        // Place bodies after the stop, in order of first use. A phrase's
+        // first site always precedes all the others, even after repricing.
+        long[] destinations = new long[size];
         for (int i = 0; i < size;) {
-            if (periods[i] != 0) {
+            Phrase phrase = plan.at[i];
+            if (phrase != null && phrase.count > 1) {
                 long target = out.size();
-                write(out, events, i, periods[i]);
-                loop(target, repeats[i]);
-                i += periods[i] * repeats[i];
-            } else if (subroutines[i] != null) {
-                var subroutine = subroutines[i];
+                write(out, events, i, phrase.length);
+                loop(target, phrase.count);
+                i += phrase.span();
+            } else if (phrase != null) {
+                if (i == phrase.start) {
+                    destinations[i] = bodies.size();
+                    write(bodies, events, i, phrase.length);
+                    bodies.put(target.s3kRules() ? SmpsCoordFlags.RETURN : 0xE3);
+                }
                 out.put(SmpsCoordFlags.CALL);
-                if (out.size() < ProjectCompiler.MAX_BANK_BYTES) calls.add(new Call(out.size(), subroutine.offset));
+                if (out.size() < ProjectCompiler.MAX_BANK_BYTES)
+                    calls.add(new Call(out.size(), destinations[phrase.start]));
                 out.put(0);
                 out.put(0);
-                i += subroutine.length;
+                i += phrase.length;
             } else {
                 write(out, events, i++, 1);
             }
@@ -181,7 +228,8 @@ final class TrackCompactor {
         events.clear();
     }
 
-    private void findLoops(int[] next, long[] offsets, int[] periods, int[] repeats, boolean[] used, boolean followingHold) {
+    private void findLoops(int[] next, long[] offsets, Plan plan, boolean followingHold) {
+        boolean[] used = plan.used;
         int size = events.size();
         for (int start = 0; start < size;) {
             int bestLength = 0, bestRepeats = 0;
@@ -207,22 +255,20 @@ final class TrackCompactor {
                 }
             }
             if (bestLength != 0) {
-                periods[start] = bestLength;
-                repeats[start] = bestRepeats;
-                int end = start + bestLength * bestRepeats;
-                Arrays.fill(used, start, end, true);
-                start = end;
+                var loop = new Phrase(start, bestLength, bestRepeats);
+                plan.mark(start, loop, offsets[start + bestLength] - offsets[start]);
+                start += loop.span();
             } else start++;
         }
     }
 
-    private Subroutine[] findCalls(int[] next, long[] offsets, boolean[] used, boolean followingHold) {
+    private void findCalls(int[] next, long[] offsets, Plan plan, boolean followingHold) {
         int size = events.size();
-        var subroutines = new Subroutine[size];
+        boolean[] used = plan.used;
         for (int start = 0; start < size; start++) {
             if (used[start] || !events.get(start).canStart()) continue;
             int bestLength = 0, bestOther = 0;
-            long best = 2 * CALL_BYTES + 1; // Two call sites plus the return.
+            long best = TWO_CALLS_AND_RETURN;
             int second = next[start];
             for (int checked = 0; second < size && checked < CANDIDATES; checked++, second = next[second]) {
                 // Adjacent occurrences belong to the loop pass.
@@ -236,24 +282,16 @@ final class TrackCompactor {
                 }
             }
             if (bestLength == 0) continue;
-            var subroutine = new Subroutine(start, bestLength, bodies.size());
-            write(bodies, events, start, bestLength);
-            bodies.put(target.s3kRules() ? SmpsCoordFlags.RETURN : 0xE3);
-            markCall(start, subroutine, subroutines, used);
-            markCall(bestOther, subroutine, subroutines, used);
+            var subroutine = new Phrase(start, bestLength, 1);
+            plan.mark(start, subroutine, best);
+            plan.mark(bestOther, subroutine, best);
             // The representative is now reserved; compare later occurrences only
             // against its immutable event bytes.
             for (int other = next[bestOther]; other < size; other = next[other]) {
                 if (match(subroutine.start, other, bestLength, used, false) == bestLength
-                        && canEnd(other + bestLength, followingHold)) markCall(other, subroutine, subroutines, used);
+                        && canEnd(other + bestLength, followingHold)) plan.mark(other, subroutine, best);
             }
         }
-        return subroutines;
-    }
-
-    private static void markCall(int start, Subroutine subroutine, Subroutine[] subroutines, boolean[] used) {
-        subroutines[start] = subroutine;
-        Arrays.fill(used, start, start + subroutine.length, true);
     }
 
     private int match(int first, int second, int maximum, boolean[] used) {
@@ -274,7 +312,7 @@ final class TrackCompactor {
         return end == events.size() ? !followingHold : !events.get(end).hold;
     }
 
-    private static long savingsFromLoop(long length, int count) {
+    static long savingsFromLoop(long length, int count) {
         return length * (count - 1) - LOOP_BYTES;
     }
 
