@@ -49,6 +49,7 @@ public final class StudioWindow implements AutoCloseable {
     private final MenuItem ungroup = new MenuItem("Ungroup");
     private String libraryGroup;
     private final VBox inspector=new VBox(12);
+    private final VBox voiceControls = new VBox(6);
     private final FlowPane noteInspector=new FlowPane(8,8);
     private final Label driverStatus = label("YM2612  ·  SN76489", "muted");
     final TimelineView timeline=new TimelineView();
@@ -84,6 +85,7 @@ public final class StudioWindow implements AutoCloseable {
     private boolean reviewOpen;
     private boolean reviewAutoOpened;
     private boolean arrangementPlaying;
+    private StudioPlayback.LiveStream arrangementStream;
     private final ExecutorService io=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"studio-files");t.setDaemon(true);return t;});
     private final EditHistory<StudioProject> history = new EditHistory<>();
     private ResponsiveEditors editors;
@@ -587,6 +589,7 @@ public final class StudioWindow implements AutoCloseable {
             groupInspector(groupPlacement());
             return;
         }
+        if (source() != null && source().type().equals("FM")) inspector.getChildren().add(voiceControls);
         Clip c=clip();
         if (c==null && parentId()!=null) {
             groupSourceFields(GroupArrangement.source(p,parentId()));
@@ -605,9 +608,50 @@ public final class StudioWindow implements AutoCloseable {
         inspector.getChildren().addAll(apply,button("Duplicate linked clip", () -> duplicateClip(c)),button("Delete clip",this::deleteClip),new Separator(),editSource,label("Shared source","section"));
         Label help=label(dac?"Editing hits changes every linked clip. Extending a clip repeats its hits. A sample can finish after the clip ends.":"Editing notes changes every linked clip. Extending a clip repeats its notes at their original lengths.","help");help.setWrapText(true);inspector.getChildren().add(help);
     }
+    private void refreshVoicePicker(Sequence sequence, NoteEvent note) {
+        voiceControls.getChildren().clear();
+        if (sequence == null || !sequence.type().equals("FM")) return;
+        // Equal-tick commands execute in authored order. A note can use a different
+        // patch from the initial source voice, particularly in an imported song.
+        int tick = note == null ? 0 : note.tick();
+        var command = sequence.commands().stream()
+                .filter(c -> c.command() == NativeCommand.FM_VOICE && c.tick() <= tick)
+                .reduce((a, b) -> a.tick() > b.tick() ? a : b).orElse(null);
+        String id = command == null ? sequence.voiceId() : command.assetId();
+        var project = document.project();
+        var picker = new ComboBox<Voice>();
+        picker.setId("linked-fm-voice");
+        picker.setAccessibleText("Linked FM voice");
+        picker.setMaxWidth(Double.MAX_VALUE);
+        picker.setMinWidth(0);
+        picker.setConverter(new javafx.util.StringConverter<>() {
+            @Override public String toString(Voice voice) { return voice == null ? "" : voice.name() + " · " + voice.id(); }
+            @Override public Voice fromString(String text) { throw new UnsupportedOperationException(); }
+        });
+        picker.getItems().setAll(project.voices());
+        project.voices().stream().filter(v -> v.id().equals(id)).findFirst().ifPresent(picker::setValue);
+        picker.setOnAction(event -> {
+            var voice = picker.getValue();
+            if (updating || voice == null || voice.id().equals(id) || document.project() != project) return;
+            if (!change(p -> command == null
+                    ? ProjectEdits.setSourceSettings(p, sequence.id(), voice.id(), sequence.volume())
+                    : ProjectEdits.updateCommand(p, sequence.id(), new CommandEvent(command.id(), command.tick(),
+                            command.command(), command.arguments(), voice.id())))) refreshView();
+        });
+        var edit = button("Edit FM patch…", () -> commands.voiceEditor.accept(id));
+        edit.setMaxWidth(Double.MAX_VALUE);
+        edit.setId("edit-linked-fm-voice");
+        var scope = label((command == null ? "Initial voice" : "Voice command at tick " + command.tick())
+                + " · All linked clips", "help");
+        scope.setWrapText(true);
+        scope.setMinWidth(0);
+        voiceControls.getChildren().setAll(label("LINKED FM VOICE", "muted"), picker, scope, edit);
+    }
+
     private TextField field(int value,String id){TextField f=new TextField(String.valueOf(value));f.setId(id);f.setPrefColumnCount(5);return f;}
     private void refreshNoteInspector(){
         noteInspector.getChildren().clear();NoteEvent n=source()==null?null:source().notes().stream().filter(x->x.id().equals(selectedNote)).findFirst().orElse(null);
+        refreshVoicePicker(source(), n);
         if(n==null){
             String hint=source()==null?"Choose a clip or use + New sequence to start writing."
                     :"Double-click the piano roll to add a note · drag to move · drag the right edge to resize";
@@ -786,13 +830,29 @@ public final class StudioWindow implements AutoCloseable {
                     after = after.withDetachedFromReconstruction(true);
                 document.edit(after);
                 history.record(before);
-                stop();
+                previewChange(before, after);
             }
             refreshView();
             return true;
         } catch (IllegalArgumentException failure) {
             error(failure);
             return false;
+        }
+    }
+
+    private void previewChange(StudioProject before, StudioProject after) {
+        if (arrangementStream == null || !playback.playing() || !ArrangementPreview.sameTimeline(before, after)) {
+            stop();
+            return;
+        }
+        var previous = before.sequences().stream().filter(s -> s.id().equals(selectedSequence)).findFirst().orElse(null);
+        var current = source();
+        int tick = ArrangementPreview.changedTick(previous, current);
+        double replayAt = ArrangementPreview.replayAt(after, current, tick, clip(), timeline.origin, transport);
+        if (!arrangementStream.revise(after, replayAt)) {
+            // An edit can arrive before the first snapshot has finished compiling.
+            if (Double.isFinite(replayAt)) setPosition(replayAt);
+            play();
         }
     }
 
@@ -920,8 +980,9 @@ public final class StudioWindow implements AutoCloseable {
     private void deleteNote(){if(selectedNote!=null&&source()!=null){String id=selectedNote;if(change(p->ProjectEdits.deleteNote(p,selectedSequence,id))){selectedNote=null;refreshView();}}}
     private void undo(boolean backwards) {
         if (!history.canStep(!backwards)) return;
-        document.edit(history.step(document.project(), !backwards));
-        stop();
+        var before = document.project();
+        document.edit(history.step(before, !backwards));
+        previewChange(before, document.project());
         refreshView();
     }
     private boolean copyNotesForAgent() {
@@ -1185,11 +1246,14 @@ public final class StudioWindow implements AutoCloseable {
         long epoch = ++playbackEpoch;
         arrangementPlaying = true;
         var reference = source == null || wave == null ? null : new StudioPlayback.Reference(source, wave);
+        arrangementStream = snapshot.nativeProgram() == null ? playback.new LiveStream(() -> Platform.runLater(() -> {
+            if (!closed && epoch == playbackEpoch) status.setText("Could not preview this edit. Playing the previous version.");
+        })) : null;
         playback.play(snapshot,transport,reference,renderMask(),text->Platform.runLater(()->{
             if(!closed&&epoch==playbackEpoch)status.setText(text);
         }),seconds->Platform.runLater(()->{
             if(!closed&&epoch==playbackEpoch)setPosition(seconds);
-        }));
+        }), arrangementStream);
     }
     private void auditionCatalogue(InstrumentCatalogue index,String variantId){
         try{
@@ -1239,6 +1303,7 @@ public final class StudioWindow implements AutoCloseable {
             startPage.previewing(null);
         }
         arrangementPlaying = false;
+        arrangementStream = null;
     }
     private void stop(){stopPlayback();status.setText("Stopped");}
     private boolean save(){try{document.save();refreshStatus();recent.renamed(document.path(),document.project().name());status.setText("Saved "+document.path().getFileName());return true;}catch(IOException|IllegalArgumentException e){error(e);refreshStatus();return false;}}

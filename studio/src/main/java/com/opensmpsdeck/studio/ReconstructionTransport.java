@@ -823,7 +823,7 @@ final class ReconstructionTransport implements AutoCloseable {
     void restoreBranchParent() {
         var edit = liveEdit();
         if (edit != null) {
-            if (preview != null) liveStream.compare(preview, edit.playhead());
+            if (preview != null) liveStream.compare(preview);
             else liveStream.reset();
         }
         liveMessage(previewJournal ? "Live preview · Saved edits" : "");
@@ -842,14 +842,14 @@ final class ReconstructionTransport implements AutoCloseable {
     boolean chipPlaying() { return (playing || playWhenLoaded) && hearing.getValue() != Hearing.ORIGINAL; }
     boolean hasSavedPreview() { return previewJournal; }
 
-    void livePreparing() {
-        if (liveStream != null) liveStream.beginEdit();
+    void livePreparing(double onset) {
+        if (liveStream != null) liveStream.beginEdit(ReviewTransport.replayFrom(onset, liveWindow));
         liveMessage("Preparing live preview…");
     }
 
     boolean compareLive(LiveEdit edit, ReconstructionLivePreview.Prepared comparison, String label) {
         if (edit.stream() != liveStream) return false;
-        liveStream.compare(comparison, edit.playhead());
+        liveStream.compare(comparison);
         liveMessage(label);
         return true;
     }
@@ -860,7 +860,7 @@ final class ReconstructionTransport implements AutoCloseable {
 
     void liveAudition(LiveEdit edit, ReconstructionLivePreview.Prepared playback, long eventNanos) {
         if (edit.stream() != liveStream) return;
-        liveStream.replace(playback, eventNanos, edit.playhead(), transport.loop != null);
+        liveStream.replace(playback, eventNanos);
         liveMessage(playback.provisional() ? "Live preview · Provisional" : "Live preview");
     }
 
@@ -880,7 +880,7 @@ final class ReconstructionTransport implements AutoCloseable {
                         liveMessage(message);
                 }), eventNanos);
             } else {
-                liveStream.replace(playback, eventNanos, edit.playhead(), transport.loop != null);
+                liveStream.replace(playback, eventNanos);
                 liveMessage(message);
             }
         } else if (playing) {

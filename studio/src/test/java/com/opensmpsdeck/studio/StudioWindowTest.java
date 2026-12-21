@@ -1532,6 +1532,77 @@ class StudioWindowTest {
         });
     }
 
+    @Test void linkedPickerEditsTheVoiceCommandGoverningTheSelectedNote() throws Exception {
+        fx(() -> {
+            var demo = window.document().project();
+            var voice = new CommandEvent("patch", 12, NativeCommand.FM_VOICE, List.of(), "voice-bass");
+            window.document().edit(ProjectEdits.addCommand(demo, "seq-lead-a", voice));
+            window.timeline.selection.accept("clip-a1");
+            window.piano.selection.accept("a-2");
+            layout();
+            var picker = (ComboBox<?>) window.scene().lookup("#linked-fm-voice");
+            assertEquals(demo.voices().getLast(), picker.getValue());
+            picker.getSelectionModel().selectFirst();
+            var source = window.document().project().sequences().getFirst();
+            assertEquals("voice-lead", source.commands().getFirst().assetId());
+            assertEquals("voice-lead", source.voiceId());
+            assertEquals(12, source.commands().getFirst().tick());
+            return null;
+        });
+    }
+
+    @Test void voiceAndPianoRollEditsSwapRealAudioWithoutReopeningTheLine() throws Exception {
+        var sink = new CapturedAudio();
+        fx(() -> {
+            window.close();
+            window = new StudioWindow(stage, file, sink::open);
+            window.scene().getRoot().applyCss();
+            window.scene().getRoot().layout();
+            window.timeline.selection.accept("clip-a1");
+            window.transport().loop = new ReviewTransport.Range(0, 4);
+            button("play-project").fire();
+            return null;
+        });
+        var original = sink.awaitBlock(12, block -> true, "original voice");
+        var voiced = fx(() -> {
+            var picker = (ComboBox<?>) window.scene().lookup("#linked-fm-voice");
+            picker.getSelectionModel().select(1);
+            var project = window.document().project();
+            assertEquals("voice-bass", project.sequences().getFirst().voiceId());
+            assertTrue(window.playing());
+            return project;
+        });
+        var expected = new ArrayList<byte[]>();
+        com.opensmpsdeck.headless.TargetPlayback.prepare(voiced).render(14, pcm -> expected.add(pcmBytes(pcm)));
+        assertFalse(Arrays.equals(original, expected.get(12)));
+        sink.awaitBlock(13, block -> Arrays.equals(block, expected.get(12)), "chosen FM voice");
+        var moved = fx(() -> {
+            var roll = window.piano;
+            var note = roll.sequence.notes().get(2);
+            double x = PianoRollView.KEYBOARD + (note.tick() + 2) * roll.scale - roll.offset;
+            double y = PianoRollView.HEADER + (roll.topPitch - note.pitch()) * PianoRollView.NOTE_ROW + 5;
+            mouse(roll.canvas, MouseEvent.MOUSE_PRESSED, x, y, true);
+            mouse(roll.canvas, MouseEvent.MOUSE_DRAGGED, x + 3 * roll.scale, y - PianoRollView.NOTE_ROW, true);
+            assertEquals(voiced, window.document().project());
+            mouse(roll.canvas, MouseEvent.MOUSE_RELEASED, x + 3 * roll.scale, y - PianoRollView.NOTE_ROW, false);
+            assertEquals(27, roll.sequence.notes().get(2).tick());
+            assertEquals(80, roll.sequence.notes().get(2).pitch());
+            assertTrue(window.playing());
+            return window.document().project();
+        });
+        var updated = new ArrayList<byte[]>();
+        com.opensmpsdeck.headless.TargetPlayback.prepare(moved).render(120, pcm -> updated.add(pcmBytes(pcm)));
+        sink.awaitBlock(13, block -> Arrays.equals(block, updated.get(115)), "moved note");
+        assertEquals(1, sink.opens.get());
+        fx(() -> {
+            button("stop-project").fire();
+            window.piano.transpose(-1, TargetProfile.of(moved.target()), ignored -> {});
+            assertEquals(79, window.piano.sequence.notes().get(2).pitch());
+            assertFalse(window.playing());
+            return null;
+        });
+    }
+
     @Test void reconstructionMenuTransposeAndDeleteDuringLatePlaybackKeepTheAudioLine() throws Exception {
         var work = assembledLiveFixture(4800, 6100, 7);
         var loop = new ReviewTransport.Range(5, 7);
@@ -1674,17 +1745,24 @@ class StudioWindowTest {
             var cursor = new java.util.concurrent.atomic.AtomicReference<>(0.0);
             var transport = new ReviewTransport();
             var stream = player.new LiveStream(() -> fail("Could not render the late edit"));
-            player.playEditable(project, transport, () -> null, message -> {}, cursor::set,
+            var positions = new java.util.concurrent.ConcurrentLinkedQueue<Double>();
+            player.playEditable(project, transport, () -> null, message -> {}, seconds -> {
+                positions.add(seconds);
+                cursor.set(seconds);
+            },
                     new ReviewTransport.Range(0, 6), stream, null);
             await(stream::ready);
             assertTrue(stream.seek(gate.start()));
             await(() -> cursor.get() >= gate.start());
-            stream.beginEdit();
+            stream.beginEdit(ReviewTransport.replayFrom(gate.start(), null));
             // The renderer is deliberately late. The old note has already passed.
             await(() -> cursor.get() >= gate.end());
             int firstNewBlock = sink.blockCount();
-            stream.replace(prepared, System.nanoTime(), gate.start() + .01, false);
+            positions.clear();
+            stream.replace(prepared, System.nanoTime());
             sink.awaitBlock(firstNewBlock, bytes -> Arrays.equals(bytes, block), "late unlooped edit PCM");
+            assertEquals(gate.start() - .5 + 1.0 / 60, positions.stream().mapToDouble(Double::doubleValue)
+                    .min().orElseThrow(), 1e-4, "start half a second before the attack");
             assertEquals(1, sink.opens.get());
         }
     }
@@ -2756,11 +2834,13 @@ class StudioWindowTest {
             var plot = view.canvas;
             var note = contextNote(view, "test-note");
             assertEquals(List.of("Delete", "Transpose", "Split at cursor", "Merge selected", "Set velocity…",
-                    "Add bend/glide…", "Vibrato…", "Pin to lane", "Set role", "Select all in part",
+                    "Change instrument…", "Add bend/glide…", "Vibrato…", "Pin to lane", "Set role", "Select all in part",
                     "Select all in bar", "Play from here", "Copy notes", "Copy for agent"), labels(note));
             assertTrue(menuItem(note, "Merge selected").isDisable());
             assertFalse(menuItem(note, "Split at cursor").isDisable());
             assertAgentCopy(note, "reconstruction/detail", 1);
+            menuItem(note, "Change instrument…").fire();
+            assertTrue(((TitledPane) scene.lookup("#reconstruction-instruments")).isExpanded());
             note.hide();
 
             var empty = context(plot, 96, 98);
@@ -3259,6 +3339,8 @@ class StudioWindowTest {
             mouse(window.timeline.canvas,MouseEvent.MOUSE_PRESSED,TimelineView.GUTTER+20,TimelineView.RULER+20,true);
             mouse(window.timeline.canvas,MouseEvent.MOUSE_RELEASED,TimelineView.GUTTER+20,TimelineView.RULER+20,false);
             stage.getScene().getRoot().applyCss();stage.getScene().getRoot().layout();
+            window.timeline.flush();
+            window.piano.flush();
             WritableImage image=stage.getScene().snapshot(null);ImageIO.write(SwingFXUtils.fromFXImage(image,null),"png",Path.of(target).toFile());return null;
         });
         assertTrue(Files.size(Path.of(target))>10_000);

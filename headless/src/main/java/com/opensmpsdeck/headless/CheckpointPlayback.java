@@ -17,12 +17,14 @@ import java.util.TreeMap;
 public final class CheckpointPlayback {
     public static final int INTERVAL = S3kRenderer.PRESENTATIONS_PER_SECOND;
     private final TargetPlayback playback;
+    private final S3kRenderer.ChannelMask mask;
     private final PreparedSmpsMusicActivation activation;
     private final TreeMap<Integer, State> checkpoints = new TreeMap<>();
 
     private record State(SmpsDriverSnapshot logical, SmpsDriverSessionSnapshot physical) {}
 
-    CheckpointPlayback(TargetPlayback playback) {
+    CheckpointPlayback(TargetPlayback playback, S3kRenderer.ChannelMask mask) {
+        this.mask = mask;
         this.playback = playback;
         activation = playback.prepareCheckpointPlayback();
     }
@@ -87,7 +89,7 @@ public final class CheckpointPlayback {
      * cursor. An unproven prefix is rebuilt from the last verified checkpoint (or origin).
      */
     public CheckpointPlayback revise(TargetPlayback replacement, int cutoff) throws InterruptedIOException {
-        var next = replacement.checkpoints();
+        var next = replacement.checkpoints(mask);
         // A changed classic bank starts a new grid. The relocation proof covers S3K packing.
         if (!playback.target().s3kRules() || !replacement.target().s3kRules()) return next;
         var prefix = S3kProgramPrefix.between(playback.compiled(), replacement.compiled());
@@ -192,6 +194,7 @@ public final class CheckpointPlayback {
 
         private void open() {
             session = playback.openCheckpointPlayback(activation);
+            if (!mask.equals(S3kRenderer.ChannelMask.NONE)) session.applyChannelMasks(mask.fm(), mask.psg());
         }
 
         private void restore(int position, State state) {

@@ -30,6 +30,22 @@ class CheckpointPlaybackTest {
         }
     }
 
+    @Test void monitorMixSurvivesSeeksAndEdits() throws Exception {
+        var mask = new S3kRenderer.ChannelMask(1, 0);
+        for (var target : List.of(TargetGame.S3K, TargetGame.S1, TargetGame.S2)) {
+            var baseline = TargetPlayback.prepare(repeatedSong(60).withTarget(target)).checkpoints(mask);
+            baseline.warmThrough(420);
+            var edit = TargetPlayback.prepare(repeatedSong(61).withTarget(target));
+            var expected = new ArrayList<short[]>();
+            edit.render(420, mask, pcm -> expected.add(pcm.clone()));
+            try (var reader = baseline.revise(edit, 390).reader();
+                 var resumed = reader.bookmark(375).reader()) {
+                for (int i : List.of(375, 405, 305, 340, 35))
+                    assertArrayEquals(expected.get(i), resumed.at(i), target + " at " + i);
+            }
+        }
+    }
+
     @Test void relocatesCheckpointsBetweenCountedAndInlineEvents() throws Exception {
         var compact = TargetPlayback.prepare(DemoProject.create());
         var linear = TargetPlayback.prepare(DemoProject.create(), ProjectCompiler.Encoding.LINEAR);

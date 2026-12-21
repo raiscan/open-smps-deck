@@ -2,6 +2,8 @@ package com.opensmpsdeck.studio;
 
 import com.google.gson.JsonArray;
 import com.opensmpsdeck.headless.ReconstructionReview;
+import com.opensmpsdeck.headless.ReconstructionEditing;
+import com.opensmpsdeck.headless.ReconstructionInspection;
 import com.opensmpsdeck.headless.ReconstructionLaneType;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -36,6 +38,27 @@ class ReconstructionDraftTest {
 
     private static KeyEvent key(KeyCode code, boolean shift, boolean control) {
         return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, control, false, false);
+    }
+
+    @Test void replayUsesTheMovedAttackAndTheCurrentOverlayForBendAndVibrato() {
+        var range = new ReviewTransport.Range(3, 10);
+        var move = ReconstructionDraft.human("setNote", "Move");
+        move.addProperty("noteId", "lead");
+        move.addProperty("start", 6);
+        move.addProperty("end", 7);
+        var lead = new ReconstructionInspection.Overlay("lead", "event", 0, "Lead",
+                ReconstructionInspection.Role.MELODY, "FM1", 60, "Keys",
+                new ReconstructionInspection.Interval(6, 7, 5, 6), List.of(), true,
+                ReconstructionInspection.Style.SOLID, "", "", List.of());
+        var bend = ReconstructionTools.bend("lead", 60, List.of(
+                new ReconstructionInspection.BendPoint(6, 60), new ReconstructionInspection.BendPoint(7, 61)));
+        var vibrato = ReconstructionTools.vibrato("lead", List.of(new ReconstructionEditing.VibratoSegment(0, 5, 25)));
+        for (var edit : List.of(move, bend, vibrato)) {
+            double onset = ReconstructionEditor.replayOnset(List.of(edit), range, time -> time - 1, () -> List.of(lead));
+            assertEquals(4.5, ReviewTransport.replayFrom(onset, range));
+        }
+        var instrument = ReconstructionDraft.target("lead", "noteVoicing", "instrument", "brass", "Change voice");
+        assertTrue(Double.isNaN(ReconstructionEditor.replayOnset(List.of(instrument), range, time -> time, () -> List.of(lead))));
     }
 
     @Test void mixedChipTransposeIsOneDraftStep() throws Exception {

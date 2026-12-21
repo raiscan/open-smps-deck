@@ -58,9 +58,14 @@ public final class TargetPlayback {
 
     /** Independent readers for exact presentation-aligned seeks. */
     public CheckpointPlayback checkpoints() {
+        return checkpoints(ChannelMask.NONE);
+    }
+
+    /** All checkpoints and their revisions share the same monitor mix. */
+    public CheckpointPlayback checkpoints(ChannelMask mask) {
         if (compiled.nativeProgram() != null)
             throw new IllegalStateException("Checkpoints require a compiled arrangement");
-        return new CheckpointPlayback(this);
+        return new CheckpointPlayback(this, mask);
     }
 
     PreparedSmpsMusicActivation prepareCheckpointPlayback() {

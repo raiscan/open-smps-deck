@@ -1155,6 +1155,7 @@ final class ReconstructionEditor implements AutoCloseable {
                     () -> add(selectionEdit(notes, "mergeNotes", "Merge notes in Studio")))
                 .add("Set velocity…", null, editIssue(notes.isEmpty() || notes.stream().anyMatch(note -> !editableScore(note))
                         ? "Select scored notes." : null), () -> setVelocity(notes))
+                .add("Change instrument…", null, editIssue(null), () -> bulk.showInstruments(hit))
                 .add("Add bend/glide…", null, editIssue(tonalAttacks && notes.size() == 1 || glide
                         ? null : "Select one tonal attack or two different pitches in the same part at least four ticks apart."),
                         () -> pitchMotion(notes))
@@ -1431,7 +1432,32 @@ final class ReconstructionEditor implements AutoCloseable {
 
     private void stageBatch(List<JsonObject> intents, long eventNanos) {
         draft.change(entries -> intents.forEach(entries::add));
-        journalChanged(eventNanos);
+        journalChanged(eventNanos, intents);
+    }
+
+    // Gate differences can include the old position or be empty after a rebuild.
+    // Use the gesture's destination and keep instrument assignments at the playhead.
+    static double replayOnset(List<JsonObject> intents, ReviewTransport.Range window,
+                              java.util.function.DoubleUnaryOperator toProject, Supplier<List<Overlay>> overlays) {
+        var ids = new java.util.HashSet<String>();
+        double first = Double.POSITIVE_INFINITY;
+        for (var intent : intents) {
+            String op = text(intent, "op", "");
+            if (op.equals("voiceEdit") || op.equals("noteVoicing") && intent.has("instrument")) continue;
+            if ((op.equals("setNote") || op.equals("insertNote")) && intent.has("start")) {
+                double start = toProject.applyAsDouble(intent.get("start").getAsDouble());
+                boolean overlapsStart = intent.has("end") && toProject.applyAsDouble(intent.get("end").getAsDouble()) > window.start();
+                if ((start >= window.start() || overlapsStart) && start < window.end())
+                    first = Math.min(first, Math.max(window.start(), start));
+            } else ids.addAll(targetIds(intent));
+        }
+        if (!ids.isEmpty()) for (var note : overlays.get()) {
+            if (!ids.contains(note.id())) continue;
+            var time = note.interval();
+            if (time.projectEnd() > window.start() && time.projectStart() < window.end())
+                first = Math.min(first, Math.max(window.start(), time.projectStart()));
+        }
+        return Double.isFinite(first) ? first : Double.NaN;
     }
 
     private void previewClassification(List<JsonObject> intents) {
@@ -2231,13 +2257,18 @@ final class ReconstructionEditor implements AutoCloseable {
 
     private void journalChanged() { journalChanged(System.nanoTime()); }
 
-    private void journalChanged(long eventNanos) {
+    private void journalChanged(long eventNanos) { journalChanged(eventNanos, List.of()); }
+
+    private void journalChanged(long eventNanos, List<JsonObject> intents) {
         endComparison(false);
         long generation = supersedeLive();
         if (liveTransport != null && liveTransport.chipPlaying()) {
             var playback = liveTransport.liveEdit();
             if (playback == null) liveTransport.rebuildNeeded("Use an active Chip play range");
-            else queueLive(generation, eventNanos, draft.entries(), playback, null);
+            else {
+                double onset = replayOnset(intents, playback.window(), snapshot.inspection()::toProject, view::selectableOverlays);
+                queueLive(generation, eventNanos, draft.entries(), playback, null, onset);
+            }
         } else if (liveTransport != null && liveTransport.hasSavedPreview() && draft.pending()) {
             liveTransport.rebuildNeeded("Pending changes · Apply & rebuild");
         }
@@ -2245,9 +2276,9 @@ final class ReconstructionEditor implements AutoCloseable {
     }
 
     private void queueLive(long generation, long eventNanos, JsonArray entries,
-                           ReconstructionTransport.LiveEdit playback, String author) {
+                           ReconstructionTransport.LiveEdit playback, String author, double onset) {
         queuedLiveEdit = new LiveRequest(generation, eventNanos, entries, playback, author);
-        liveTransport.livePreparing();
+        liveTransport.livePreparing(onset);
         saveLive();
     }
 
@@ -2261,7 +2292,7 @@ final class ReconstructionEditor implements AutoCloseable {
         }
         String author = after.asList().stream().filter(entry -> !before.contains(entry))
                 .map(entry -> text(entry, "author", "external")).distinct().collect(Collectors.joining(", "));
-        queueLive(supersedeLive(), System.nanoTime(), after, edit, author.isEmpty() ? "external" : author);
+        queueLive(supersedeLive(), System.nanoTime(), after, edit, author.isEmpty() ? "external" : author, Double.NaN);
     }
 
     private void cancelRefit() {

@@ -57,6 +57,7 @@ final class ReconstructionBulk extends VBox {
     private final ComboBox<Instrument> instrument = combo("Catalogue instrument", List.of());
     private final Button route = new Button("Set lane type");
     private final Button pin = new Button("Pin lane");
+    private final TitledPane instruments;
     private final Button assign = new Button("Assign instrument");
     private final Button audition = new Button("Audition selection");
     private final Button retrigger = new Button("Queue retrigger");
@@ -110,6 +111,11 @@ final class ReconstructionBulk extends VBox {
         arpeggioOrder.setValue("up");
         arpeggioRate.setPromptText("Driver ticks");
         arpeggioRate.setPrefColumnCount(4);
+        instrument.setId("reconstruction-instrument");
+        assign.setId("reconstruction-assign-instrument");
+        assign.setTooltip(new javafx.scene.control.Tooltip(
+                "During Chip playback, change the instrument in the mix without stopping the song."));
+        audition.setTooltip(new javafx.scene.control.Tooltip("Play the selection separately without assigning this instrument."));
         instrument.setPrefWidth(260);
         instrument.setMaxWidth(260);
         voice.setPrefWidth(156);
@@ -156,18 +162,20 @@ final class ReconstructionBulk extends VBox {
             var value = lanes.getValue();
             if (!updating && value != null) filter.accept(note -> value.equals(laneName(note)));
         });
+        instruments = group("Instrument", row(scope, instrumentType), instrumentSearch, instrument,
+                row(assign, audition, button("Stop audition", stop)));
+        instruments.setId("reconstruction-instruments");
         actions.getChildren().addAll(
                 row(new Label("Transpose"),
                         button("−1", () -> transpose.accept(-1)), button("+1", () -> transpose.accept(1)),
                         button("−Oct", () -> transpose.accept(-12)), button("+Oct", () -> transpose.accept(12))),
+                instruments,
                 group("Layers", layerControls(previewLayer, stop)),
                 group("Voice and routing",
                         row(role, button("Set role", this::setRole)),
                         row(voice, button("Move to voice", this::move)),
                         row(voiceName, button("Create voice", this::create)),
                         row(type, route), row(lane, pin)),
-                group("Instrument", row(scope, instrumentType), instrumentSearch, instrument,
-                        row(assign, audition, button("Stop audition", stop))),
                 group("Velocity", row(velocity, button("Set", () -> velocity(false)), button("Scale", () -> velocity(true)))),
                 group("Retrigger",
                         row(new Label("Interval (ms)"), retriggerRate, new Label("Count"), retriggerCount),
@@ -354,6 +362,15 @@ final class ReconstructionBulk extends VBox {
         refreshInstruments();
         updating = false;
         validate();
+    }
+
+    void showInstruments(Overlay note) {
+        var chip = playedType.apply(note);
+        if (chip != null) instrumentType.setValue(chip);
+        if (sharedVoice() == null) scope.setValue(Scope.NOTES);
+        instruments.setExpanded(true);
+        instrumentSearch.requestFocus();
+        instrumentSearch.selectAll();
     }
 
     private void refreshInstruments() {

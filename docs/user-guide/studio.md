@@ -163,7 +163,21 @@ Subtract**) to lower it. Hold **Shift** with any of those keys to move by an
 octave. Each move is undoable. The status line reports any move outside the
 chip's pitch range or skipped PSG noise note.
 
-**These are linked sources:** changing a source changes all its instances.
+During playback, release a moved or resized note to hear it with half a
+second of lead-in. **Apply note** and keyboard transposition work the same
+way. Studio uses the selected clip and the nearest repetition in the play
+range. Selecting a source in the library lets Studio choose the nearest
+linked clip. A loop limits the replay to its range. When playback is
+stopped, editing leaves it stopped.
+
+For an FM clip, choose **Linked FM voice** in the clip inspector to switch
+sounds while the song continues. Select a note first to change the voice
+at its attack. The picker shows whether you're changing the initial voice
+or a **Set FM voice** command and gives the command tick. The change applies
+to every linked clip until the next voice command. **Edit FM patch…** opens
+the shared patch. Press **Apply voice** to hear changes across all its uses.
+
+Changing a source changes all its instances.
 Editing a clip's repeated length leaves the source unchanged. The header shows
 how many instances use that source. **New sequence** creates an empty FM or PSG
 source; a new project includes original starter FM voices. Use **Voices & assets** to edit instruments and envelopes.
@@ -428,11 +442,18 @@ continues at the playhead. **Live preview · Saved edits** means Studio saved
 the checked changes to `edits.json`. **Changes → Undo** and **Redo** use the
 same playback and journal workflow.
 
-An edit ahead of the playhead is heard when playback reaches it. A loop
-plays a passed note on the next pass. If an unlooped short note passes
-while its edit is preparing, Studio can briefly re-cue a pitch, gate or bend
-edit. Studio builds playback checkpoints in the background. Cold seeks
-and edits that invalidate earlier checkpoints can take longer.
+When you release a move, resize, bend or vibrato gesture, Chip replays from
+half a second before the edited note as soon as the audio is ready. For a
+move, you hear the new position. A section, selection or loop bounds the
+lead-in. Edits outside that range leave the playhead alone. A later seek
+takes precedence. Studio builds playback checkpoints in the background.
+Cold seeks and edits that invalidate earlier checkpoints can take longer.
+
+To switch instruments in the mix, right-click a note in **Notes** and
+choose **Change instrument…**. Pick **This voice** or **These notes only**,
+choose the chip and catalogue instrument, then press **Assign instrument**.
+The song keeps its place. **Audition selection** plays a separate excerpt
+without changing the assignment.
 
 **Rebuild needed · Rebuilding in background** means Studio needs a canonical
 replay to produce the first preview. Chip continues playing and switches to
